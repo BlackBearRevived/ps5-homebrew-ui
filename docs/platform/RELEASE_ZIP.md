@@ -2,7 +2,7 @@
 
 `make app` builds the staged title folder and its ZIP. `make pkg` also builds
 and verifies the PS5 package from that same folder using the boilerplate's
-SHA-256-pinned ps5-pkgkit v0.2.0. The packaging step uses a Python virtual
+SHA-256-pinned ps5-pkgkit v0.2.1. The packaging step uses a Python virtual
 environment under `.deps/`.
 
 | File in `dist/` | Use |
