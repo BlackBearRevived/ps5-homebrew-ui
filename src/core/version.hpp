@@ -10,14 +10,15 @@
 namespace hui
 {
 
-// The "contentVersion" value (PlayStation NN.NNN.NNN, e.g. "01.000.000") from
+// The "contentVersion" value (N.NNN.NNN, e.g. "1.000.020"; NN.NNN.NNN is read too) from
 // param.json text, or "" when it is missing or malformed.
 std::string content_version(std::string_view param_json);
 
 // Reads param.json from path; "" when it cannot be read.
 std::string read_content_version(const std::string &path);
 
-// Formats a validated content version for display, e.g. "01.000.020" -> "1.000.020".
+// Formats a validated content version for display: "1.000.020" as it is, and an
+// older padded "01.000.020" as "1.000.020".
 std::string release_version(std::string version);
 
 } // namespace hui

@@ -15,7 +15,7 @@ Change these fields together when creating a new application:
 | `titleId` | Unique `PPSA` plus five-digit application identifier. |
 | `conceptId` | Five numeric characters; normally the numeric title-ID portion. |
 | `contentId` | Package identity containing the title ID and a 16-character suffix. |
-| `contentVersion` | Application and repository release version in `NN.NNN.NNN` form. |
+| `contentVersion` | Application and repository release version in `N.NNN.NNN` form, without a leading zero. |
 | `masterVersion` | Compatible release baseline in `NN.NN` form. |
 | `downloadDataSize` | Reservation that makes `/download0` available. |
 
@@ -36,17 +36,16 @@ It derives the 16-character content suffix from the app name unless
 ## One version everywhere
 
 This project does not use Semantic Versioning. `contentVersion` is the only
-release number and must use the PS5 `NN.NNN.NNN` format, for example
-`01.000.020`. The app, new release tags and GitHub Release names display the
-first field without its leading zero, for example `1.000.020`.
+release number. It is written `N.NNN.NNN` without a leading zero, for
+example `1.000.020`, and the app, the release tag and the GitHub Release name
+all use exactly that string. The build and lint refuse `01.000.020`.
 
 ```bash
 git tag 1.000.020
 git push origin 1.000.020
 ```
 
-The release workflow checks the tag against `contentVersion` and accepts
-the padded spelling used by older tags. For ordinary development, keep
+The release workflow checks that the tag equals `contentVersion`. For ordinary development, keep
 `masterVersion` at `01.00` and increment `contentVersion` for each release.
 Change `masterVersion` only when intentionally changing the compatible release
 baseline. A matching version tag triggers publication of the ZIP, PKG

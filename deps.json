@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "about": "Everything ps5-homebrew-ui is built from that it neither authors nor keeps in the repository. tools/deps.py fetches, verifies and updates these entries; docs/DEPENDENCIES.md explains the fields.",
+  "mirror": null,
+  "dependencies": [
+    {
+      "name": "ps5-payload-sdk",
+      "kind": "archive",
+      "version": "v0.42",
+      "url": "https://github.com/ps5-payload-dev/sdk/releases/download/{version}/ps5-payload-sdk.zip",
+      "sha256": "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da",
+      "strip": 1,
+      "path": ".deps/native/ps5-payload-sdk",
+      "homepage": "https://github.com/ps5-payload-dev/sdk",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/ps5-payload-dev/sdk.git",
+        "pattern": "v*"
+      },
+      "license": "GPL-3.0-or-later; libc++ headers Apache-2.0 WITH LLVM-exception",
+      "purpose": "PS5 cross toolchain, headers and import stubs",
+      "groups": [
+        "native"
+      ]
+    },
+    {
+      "name": "zlib",
+      "kind": "archive",
+      "version": "1.3.2",
+      "url": "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz",
+      "mirrors": [
+        "https://zlib.net/fossils/zlib-{version}.tar.gz"
+      ],
+      "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+      "extract": false,
+      "path": ".deps/native/zlib/zlib-{version}.tar.gz",
+      "homepage": "https://zlib.net",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/madler/zlib.git",
+        "pattern": "v1.*",
+        "strip_prefix": "v"
+      },
+      "bundle": true,
+      "license": "Zlib",
+      "purpose": "Compression in the host FSELF tool",
+      "groups": [
+        "native"
+      ]
+    },
+    {
+      "name": "ps5-opengl",
+      "kind": "archive",
+      "version": "1.0.3",
+      "url": "https://github.com/BlackBearRevived/ps5-opengl/releases/download/v{version}/ps5-opengl-sdk-{version}.tar.gz",
+      "sha256": "b3e830001f971782c821d2a03126eb0b8bdf1e670cb5817f4924e0979b8be4e4",
+      "strip": 1,
+      "include": [
+        "ps5-opengl-sdk-{version}/sdk",
+        "ps5-opengl-sdk-{version}/LICENSE",
+        "ps5-opengl-sdk-{version}/LICENSES",
+        "ps5-opengl-sdk-{version}/THIRD_PARTY_NOTICES.md"
+      ],
+      "path": ".deps/ps5-opengl/release",
+      "homepage": "https://github.com/BlackBearRevived/ps5-opengl",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/BlackBearRevived/ps5-opengl.git",
+        "pattern": "v*",
+        "strip_prefix": "v"
+      },
+      "license": "GPL-3.0-or-later; Mesa and the other parts it contains keep their licences",
+      "purpose": "OpenGL the showcase app draws with (linked statically)",
+      "groups": [
+        "opengl"
+      ]
+    },
+    {
+      "name": "pacbrew",
+      "kind": "archive",
+      "version": "v0.40.2",
+      "url": "https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/{version}/ps5-payload-dev.tar.gz",
+      "sha256": "a85f65de418a8e6a898c6c3e3c870d50fff7618a200e4dd59ea9692af6ecec4d",
+      "strip": 3,
+      "include": [
+        "opt/ps5-payload-sdk/target/user/homebrew"
+      ],
+      "path": ".deps/pacbrew/sysroot",
+      "homepage": "https://github.com/ps5-payload-dev/pacbrew-repo",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/ps5-payload-dev/pacbrew-repo.git",
+        "pattern": "v*"
+      },
+      "license": "Each port keeps its own licence (THIRD_PARTY_NOTICES.md)",
+      "purpose": "Optional prebuilt ports for PACBREW_PACKAGES (none by default)",
+      "groups": [
+        "pacbrew"
+      ]
+    },
+    {
+      "name": "stb",
+      "kind": "git",
+      "url": "https://github.com/nothings/stb.git",
+      "commit": "2c980bb59875b0d32144a71867fbdebb2f77cd20",
+      "path": "third_party/stb",
+      "sparse": [
+        "/LICENSE",
+        "/stb_truetype.h",
+        "/stb_image_write.h"
+      ],
+      "track": {
+        "type": "branch",
+        "branch": "master"
+      },
+      "license": "MIT OR Unlicense",
+      "purpose": "Host tools: the font baker (stb_truetype) and the PC snapshot renderer (stb_image_write)",
+      "groups": [
+        "tools"
+      ]
+    },
+    {
+      "name": "googletest",
+      "kind": "archive",
+      "version": "1.17.0",
+      "url": "https://github.com/google/googletest/archive/refs/tags/v{version}.tar.gz",
+      "sha256": "65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c",
+      "strip": 1,
+      "path": ".deps/test/googletest",
+      "homepage": "https://github.com/google/googletest",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/google/googletest.git",
+        "pattern": "v1.*",
+        "strip_prefix": "v"
+      },
+      "license": "BSD-3-Clause",
+      "purpose": "Host unit tests only",
+      "groups": [
+        "test"
+      ]
+    },
+    {
+      "name": "ps5-pkgkit",
+      "kind": "archive",
+      "version": "0.3.0",
+      "url": "https://github.com/BlackBearRevived/ps5-pkgkit/releases/download/v{version}/ps5_pkgkit-{version}-py3-none-any.whl",
+      "sha256": "71e087cb516503c3c47d255d7be665dfa4f9c858c8f47d78ad41b41f08c49759",
+      "extract": false,
+      "path": ".deps/release/ps5_pkgkit-{version}-py3-none-any.whl",
+      "homepage": "https://github.com/BlackBearRevived/ps5-pkgkit",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/BlackBearRevived/ps5-pkgkit.git",
+        "pattern": "v*",
+        "strip_prefix": "v"
+      },
+      "license": "GPL-3.0-or-later",
+      "purpose": "Builds the release PKG (build workflow only)",
+      "groups": [
+        "release"
+      ]
+    }
+  ]
+}

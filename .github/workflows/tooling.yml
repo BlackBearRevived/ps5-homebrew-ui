@@ -11,9 +11,17 @@ on:
       - "[0-9].[0-9][0-9][0-9].[0-9][0-9][0-9]"
       - "[0-9][0-9].[0-9][0-9][0-9].[0-9][0-9][0-9]"
   pull_request:
+  # Nightly on main. A pull request only restores caches saved on main, and GitHub drops a
+  # cache nobody used for a week, so this keeps main's caches warm. The nightly run also
+  # refreshes the compiler cache snapshot (see build-cache.yml).
   schedule:
     - cron: "37 4 * * *"
   workflow_dispatch:
+    inputs:
+      snapshot:
+        description: "Also publish this run's compiler cache as the next build-cache snapshot (run it on main)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,6 +78,8 @@ jobs:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.deps/ccache
       CCACHE_MAXSIZE: 500M
+      # The PS5 compilers are wrapper scripts; key on what they report, not their mtime.
+      CCACHE_COMPILERCHECK: "%compiler% --version"
       CACHE_PREFIX: build-v2-ubuntu24-clang18-python313
 
     steps:
@@ -88,6 +98,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes clang-18 clang-format-18 libclang-rt-18-dev lld-18 make ninja-build ccache pkg-config tar unzip wget
 
+      # Every pin is in deps.json (tools/deps.py checks each placed entry against
+      # it), so the cache key is the manifest and the patches it applies.
       - name: Restore dependencies
         id: dependencies
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -97,7 +109,8 @@ jobs:
             .deps/test
             .deps/pacbrew
             .deps/ps5-opengl
-          key: ${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ runner.arch }}-deps-${{ hashFiles('tools/setup-*-dependencies.sh', 'tools/fetch-opengl-sdk.sh') }}
+            .deps/downloads
+          key: ${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ runner.arch }}-deps-${{ hashFiles('deps.json', 'patches/**') }}
 
       - name: Restore compiler cache
         id: compiler
@@ -107,6 +120,21 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ runner.arch }}-ccache-${{ hashFiles('Makefile', 'src/**', 'runtime/**', 'tooling/**', 'tools/**', 'tests/**', 'examples/**') }}
           restore-keys: |
             ${{ env.CACHE_PREFIX }}-${{ runner.os }}-${{ runner.arch }}-ccache-
+
+      # When no cache was restored (GitHub dropped it, or a new cache prefix), start from
+      # the snapshot kept as a file of the build-cache release. The nightly run, or a
+      # manual run with "snapshot" ticked, hands over a new one as the ccache-snapshot
+      # artifact.
+      - name: Fetch the compiler cache snapshot
+        if: steps.compiler.outputs.cache-matched-key == ''
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/build-cache/ccache-clang18.tar"
+          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache-clang18.tar" "$url"; then
+            mkdir -p "$CCACHE_DIR"
+            tar -xf "$RUNNER_TEMP/ccache-clang18.tar" -C "$CCACHE_DIR"
+            rm "$RUNNER_TEMP/ccache-clang18.tar"
+            echo "::notice title=Compiler cache::Started from the build-cache snapshot."
+          fi
 
       - name: Configure parallel compilation
         run: |
@@ -121,14 +149,15 @@ jobs:
           metadata=$(python3 -c 'import json; p=json.load(open("sce_sys/param.json")); print(p["titleId"], p["contentVersion"])')
           read -r title_id content_version <<< "$metadata"
           [[ $title_id =~ ^PPSA[0-9]{5}$ ]] || exit 2
-          [[ $content_version =~ ^[0-9]{2}\.[0-9]{3}\.[0-9]{3}$ ]] || exit 2
-          release_tag=${content_version#0}
-          if [[ $GITHUB_REF_TYPE == tag ]]; then
-            if [[ $GITHUB_REF_NAME != "$release_tag" && $GITHUB_REF_NAME != "$content_version" ]]; then
-              echo "Release tag must agree with param.json contentVersion: $content_version" >&2
-              exit 2
-            fi
-            release_tag=$GITHUB_REF_NAME
+          # contentVersion is the release tag, as written: 1.000.020, no leading zero.
+          [[ $content_version =~ ^[1-9][0-9]?\.[0-9]{3}\.[0-9]{3}$ ]] || {
+            echo "param.json contentVersion must use N.NNN.NNN without a leading zero: $content_version" >&2
+            exit 2
+          }
+          release_tag=$content_version
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$release_tag" ]]; then
+            echo "Release tag must equal param.json contentVersion: $content_version" >&2
+            exit 2
           fi
           echo "CONTENT_VERSION=$content_version" >> "$GITHUB_ENV"
           echo "TITLE_ID=$title_id" >> "$GITHUB_ENV"
@@ -154,6 +183,11 @@ jobs:
           else
             echo "artifact=ps5-homebrew-ui-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Fetch and verify the pinned dependencies
+        run: |
+          python3 tools/deps.py fetch --group native --group opengl --group pacbrew --group test --group tools
+          python3 tools/deps.py verify
 
       - name: Lint source and metadata
         run: LINT_SKIP_TIDY=1 make lint
@@ -210,6 +244,24 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The nightly run, or a manual run with "snapshot" ticked, hands its compiler cache
+      # to build-cache.yml, which keeps it as a file of the build-cache release.
+      - name: Pack the compiler cache snapshot
+        if: (github.event_name == 'schedule' || inputs.snapshot) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          ccache --cleanup
+          tar -cf "$RUNNER_TEMP/ccache-clang18.tar" -C "$CCACHE_DIR" .
+
+      - name: Upload the compiler cache snapshot
+        if: (github.event_name == 'schedule' || inputs.snapshot) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ccache-snapshot
+          path: ${{ runner.temp }}/ccache-clang18.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
       - name: Upload build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -234,6 +286,7 @@ jobs:
             .deps/test
             .deps/pacbrew
             .deps/ps5-opengl
+            .deps/downloads
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
       - name: Save compiler cache

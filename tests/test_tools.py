@@ -224,7 +224,8 @@ class ToolTests(unittest.TestCase):
         attest, release = rest.split("\n  release:\n")
         self.assertLess(build.index("run: make app"), build.index("bash tools/build-pkg.sh"))
         self.assertLess(build.index("bash tools/build-pkg.sh"), build.index("- name: Upload build"))
-        self.assertIn("pip install --no-index --no-deps --require-hashes", packager)
+        # The wheel comes from deps.json, which checks its SHA-256 before pip sees it.
+        self.assertIn("tools/deps.py fetch --print ps5-pkgkit", packager)
         self.assertIn('verify "dist/$title.pkg"', packager)
         self.assertIn('sha256sum "$title.zip" > SHA256SUMS', packager)
         for suffix in (".zip", ".pkg", ".pkg.sha256"):

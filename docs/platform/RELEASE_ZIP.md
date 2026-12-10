@@ -23,5 +23,4 @@ gh attestation verify PPSA99050.pkg -R BlackBearRevived/ps5-homebrew-ui
 ```
 
 A push of a version tag matching `sce_sys/param.json` publishes the verified
-files as a GitHub Release. For example, `01.000.020` corresponds to tag
-`1.000.020`. An existing release with a ZIP keeps its published files.
+files as a GitHub Release. The tag is the version exactly: `1.000.020`. An existing release with a ZIP keeps its published files.
