@@ -49,7 +49,7 @@ RUNTIME_INPUTS := tools/rebuild-libc.sh tools/build-host-tools.sh tools/ninja-bu
 	$(wildcard tooling/native/runtime/*.txt)
 HOST_UNIT_TEST := build/tests/unit_tests
 
-.PHONY: pkg all app build init doctor test test-deps test-unit test-integration libc deps opengl host-snapshots fonts pacbrew pacbrew-list assets-check format format-check tidy lint check deploy undeploy clean distclean help
+.PHONY: pkg all app build init doctor test test-deps test-unit test-integration libc deps deps-all deps-verify deps-outdated deps-update deps-bundle opengl host-snapshots fonts pacbrew pacbrew-list assets-check format format-check tidy lint check deploy undeploy clean distclean help
 
 all: app
 build: app
@@ -79,11 +79,31 @@ test-integration:
 	@printf '%s\n' '==> [test-integration] Running host tooling integration tests'
 	@python3 -m unittest discover -s tests -p 'test_*.py' -v
 
+# Every pin is in deps.json; tools/deps.py and docs/DEPENDENCIES.md explain the rest.
 deps: test-deps
 	@printf '%s\n' '==> [deps] Fetching declared native dependencies'
 	@bash tools/setup-native-dependencies.sh
 	@bash tools/setup-pacbrew-dependencies.sh --environment
 	@bash tools/prepare-opengl.sh
+
+deps-all:
+	@printf '%s\n' '==> [deps] Fetching every entry of deps.json'
+	@python3 tools/deps.py fetch
+
+deps-verify:
+	@python3 tools/deps.py verify
+
+deps-outdated:
+	@python3 tools/deps.py outdated
+
+# make deps-update NAME=<entry>|all [TO=<tag, branch or commit>]
+deps-update:
+	@test -n "$(NAME)" || { echo 'usage: make deps-update NAME=<entry>|all [TO=<version>]' >&2; exit 2; }
+	@python3 tools/deps.py update $(if $(filter all,$(NAME)),--all,$(NAME)) $(if $(TO),--to $(TO))
+
+deps-bundle:
+	@mkdir -p dist
+	@python3 tools/deps.py bundle dist/$(notdir $(CURDIR))-source.tar.gz
 
 opengl:
 	@printf '%s\n' '==> [opengl] Preparing the ps5-opengl SDK link group'
@@ -177,6 +197,11 @@ help:
 	  'make test-unit       Run host-native GoogleTest application tests' \
 	  'make test-integration  Run host tooling integration tests' \
 	  'make deps            Fetch native dependencies into .deps/' \
+	  'make deps-all        Fetch every entry of deps.json' \
+	  'make deps-verify     Check fetched dependencies against deps.json' \
+	  'make deps-outdated   List entries with a newer upstream release' \
+	  'make deps-update NAME=<entry>|all [TO=<version>]  Move pins to newer releases' \
+	  'make deps-bundle     Archive the bundled upstream sources into dist/' \
 	  'make pacbrew         Fetch the pinned PacBrew ports sysroot' \
 	  'make pacbrew-list    List PacBrew pkg-config module names' \
 	  'make assets-check    Validate the current presentation assets' \

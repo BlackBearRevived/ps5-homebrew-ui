@@ -28,6 +28,7 @@ TEST(Version, RejectsMissingOrMalformed)
 TEST(Version, DisplaysOnlyTheFirstFieldWithoutPadding)
 {
     EXPECT_EQ(hui::release_version("01.000.020"), "1.000.020");
+    EXPECT_EQ(hui::release_version("1.000.020"), "1.000.020");
     EXPECT_EQ(hui::release_version("12.001.020"), "12.001.020");
     EXPECT_EQ(hui::release_version("00.001.020"), "0.001.020");
     EXPECT_EQ(hui::release_version(""), "");
@@ -37,6 +38,8 @@ TEST(Version, TheRepositoryParamJsonHasOne)
 {
     const std::string version =
         hui::read_content_version(std::string(HUI_SOURCE_DIR) + "/sce_sys/param.json");
-    EXPECT_EQ(version.size(), 10u) << version;
+    // N.NNN.NNN, the release tag as written (no leading zero).
+    EXPECT_EQ(version.size(), 9u) << version;
+    EXPECT_NE(version.front(), '0') << version;
     EXPECT_EQ(hui::read_content_version("/nonexistent/param.json"), "");
 }
