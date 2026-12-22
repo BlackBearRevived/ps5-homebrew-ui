@@ -7,9 +7,52 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace hui
 {
+
+// CPU wall time between swaps. Upload and file work are nested in the
+// stages that called them. The design ID must have static storage.
+struct FrameSample
+{
+    std::uint64_t number = 0;
+    const char *design = "";
+    std::int64_t total_us = 0;
+    std::int64_t maintenance_us = 0;
+    std::int64_t input_us = 0;
+    std::int64_t ui_us = 0;
+    std::int64_t feedback_us = 0;
+    std::int64_t render_us = 0;
+    std::int64_t capture_us = 0;
+    std::int64_t swap_us = 0;
+    std::int64_t upload_us = 0;
+    std::int64_t file_us = 0;
+    std::uint64_t underruns = 0;
+
+    int format(char *buffer, std::size_t size) const;
+};
+
+// Keep the worst hitch and two neighbours on either side. Logging is
+// deferred to the normal stats report so a hitch cannot cause a log storm.
+class HitchTrace
+{
+  public:
+    static constexpr std::int64_t kThresholdUs = 33333;
+    void add(const FrameSample &frame);
+    // Preserve incomplete windows across reports. Flush a partial trace
+    // only on shutdown. The returned view lasts until the next add().
+    std::span<const FrameSample> take(bool flush = false);
+
+  private:
+    static constexpr std::size_t kContext = 2;
+    std::array<FrameSample, kContext> previous_{};
+    std::array<FrameSample, 2 * kContext + 1> trace_{};
+    std::size_t history_ = 0;
+    std::size_t count_ = 0;
+    std::size_t remaining_ = 0;
+    std::int64_t peak_ = 0;
+};
 
 // Accumulates frame times and formats a one-line summary for the app log.
 // Bucket upper edges (ms): 8.4 | 17.5 | 25 | 34 | 50 | 100 | above. At 60 Hz

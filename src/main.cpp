@@ -211,9 +211,15 @@ int main()
     for (const std::string &error : bank.errors)
         sys::log("[HUI] sound rejected %s", error.c_str());
 
+    std::int64_t upload_us = 0;
     gfx::ArtworkCache artwork(
-        [&](const gfx::ArtworkCache::Pixels &pixels) {
-            return renderer.batch().create_texture(pixels.width, pixels.height, pixels.rgba.data());
+        [&](const gfx::ArtworkCache::Pixels &pixels)
+        {
+            const auto start = sys::monotonic_us();
+            const auto texture =
+                renderer.batch().create_texture(pixels.width, pixels.height, pixels.rgba.data());
+            upload_us += sys::monotonic_us() - start;
+            return texture;
         },
         [](std::uint32_t handle) { glDeleteTextures(1, &handle); }, {.max_dimension = 1920});
     app::Shell shell(fonts, catalog, kDataRoot, renderer.glass_texture(), &artwork,
@@ -265,6 +271,17 @@ int main()
     std::int64_t previous = sys::monotonic_us();
     std::uint64_t frames = 0;
     FrameStats stats;
+    HitchTrace hitches;
+    const auto log_hitches = [&](bool flush)
+    {
+        for (const auto &sample : hitches.take(flush))
+        {
+            char line[360];
+            sample.format(line, sizeof(line));
+            sys::log("[HUI] %s", line);
+        }
+    };
+    std::int64_t maintenance_file_us = 0;
     // The FPS readout averages over half a second so the number is readable.
     double fps_seconds = 0.0;
     int fps_frames = 0;
@@ -274,6 +291,7 @@ int main()
     for (;;)
     {
         const std::int64_t now = sys::monotonic_us();
+        upload_us = 0;
         // Animation time is start-to-start (one full frame), not the gap
         // between the previous swap returning and this frame beginning.
         float dt = frames == 0 ? 1.0f / 60.0f : static_cast<float>(now - last_frame_start) / 1e6f;
@@ -286,7 +304,9 @@ int main()
         if (tour)
             input = tour->step(dt);
 
+        const auto input_done = sys::monotonic_us();
         shell.update(input, dt);
+        const auto ui_done = sys::monotonic_us();
         if (shell.take_settings_changed())
         {
             const Settings &settings = shell.settings();
@@ -316,12 +336,15 @@ int main()
                               static_cast<std::uint8_t>(accent.b * 255.0f));
         }
         music.pump(dt);
+        const auto feedback_done = sys::monotonic_us();
 
         shell.compose(renderer);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         renderer.present(0, display.width(), display.height());
+        const auto render_done = sys::monotonic_us();
+        auto swap_start = render_done;
         if (tour && !tour->capture().empty())
         {
             // The picture is the same frame drawn once more into a small
@@ -340,6 +363,7 @@ int main()
             sys::log("[HUI] tour picture %s ok=%d", tour->capture().c_str(), ok ? 1 : 0);
             tour->capture_done();
             last_frame_start = sys::monotonic_us(); // saving is slow; the frame was not
+            swap_start = last_frame_start;
         }
         if (!display.swap())
         {
@@ -365,11 +389,26 @@ int main()
         else
         {
             stats.add(static_cast<double>(frame_ms));
+            hitches.add(
+                {.number = frames,
+                 .design = shell.concept_at(shell.current()).info().id,
+                 .total_us = presented - previous,
+                 .maintenance_us = now - previous,
+                 .input_us = input_done - now,
+                 .ui_us = ui_done - input_done,
+                 .feedback_us = feedback_done - ui_done,
+                 .render_us = render_done - feedback_done,
+                 .capture_us = swap_start - render_done,
+                 .swap_us = presented - swap_start,
+                 .upload_us = upload_us,
+                 .file_us = maintenance_file_us + telemetry.settings_write_us + music.read_us(),
+                 .underruns = mixer.stream_underruns()});
             telemetry.push(frame_ms);
             if (tour)
                 tour->record_frame(frame_ms, renderer.last_draw_calls(), renderer.last_instances());
         }
         previous = presented;
+        maintenance_file_us = 0;
         telemetry.draw_calls = renderer.last_draw_calls();
         telemetry.instances = renderer.last_instances();
         telemetry.voices = mixer.active_voices();
@@ -391,7 +430,9 @@ int main()
                 sys::log("[HUI] %s", line.c_str());
                 report += line + "\n";
             }
+            const auto start = sys::monotonic_us();
             save::write_atomic(report_path, report);
+            maintenance_file_us += sys::monotonic_us() - start;
             sys::log("[HUI] tour finished designs=%zu", tour->report().size());
             // The storage is unmounted when the title closes, so the app stays
             // up for a while: the PC copies the evidence, then the app closes.
@@ -402,9 +443,12 @@ int main()
             collect_wait += static_cast<double>(frame_ms) / 1000.0;
         if (frames % 60 == 0)
         {
+            const auto start = sys::monotonic_us();
             poll_request();
+            maintenance_file_us += sys::monotonic_us() - start;
             if (quit_requested || collect_wait > kCollectSeconds)
             {
+                log_hitches(true);
                 sys::log("[HUI] closing: %s",
                          quit_requested ? "quit requested" : "tour evidence window over");
                 pad.close();
@@ -413,6 +457,7 @@ int main()
         }
         if (stats.count() == 600)
         {
+            log_hitches(false);
             char summary[160];
             stats.format(summary, sizeof(summary));
             sys::log("[HUI] %s draws=%zu shapes=%zu", summary, renderer.last_draw_calls(),

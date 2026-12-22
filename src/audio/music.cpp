@@ -5,6 +5,7 @@
 #include "audio/music.hpp"
 
 #include "core/save_file.hpp"
+#include "platform/ps5/system.hpp"
 
 #include "third_party/stb/vorbis.h"
 
@@ -175,7 +176,10 @@ bool MusicPlayer::next_song()
         std::string data;
         auto track = std::make_unique<MusicTrack>();
         std::string error = "unreadable";
-        if (save::read_file(directory_ + "/" + name + ".ogg", &data, 32u << 20))
+        const auto start = sys::monotonic_us();
+        const bool loaded = save::read_file(directory_ + "/" + name + ".ogg", &data, 32u << 20);
+        read_us_ += sys::monotonic_us() - start;
+        if (loaded)
             error = track->open(std::move(data));
         if (error.empty())
         {
@@ -205,6 +209,7 @@ void MusicPlayer::apply_gain(float seconds)
 
 void MusicPlayer::pump(float dt)
 {
+    read_us_ = 0;
     if (mixer_ == nullptr || playlist_.empty())
         return;
     if (duck_ > 0.0f)

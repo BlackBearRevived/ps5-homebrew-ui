@@ -5,6 +5,35 @@ are built to hold 60 frames per second at 4K with a wide margin, and the tour
 measures it (see [CONSOLE_VALIDATION.md](CONSOLE_VALIDATION.md)). This page
 says what keeps a UI fast on PS5 through ps5-opengl, and what was measured.
 
+## Diagnosing a slow frame
+
+From library 1.1, the showcase records a fixed-size `HitchTrace` in memory
+after the first swap. Search the console log for `[HUI] hitch frame=`.
+At each 600-frame report, the trace prints the slowest frame at or above
+33,333 µs with up to two frames before and after it. A peak at the end of
+the interval carries over until the next report. Normal shutdown flushes
+partial traces. No frame over the threshold means no trace lines.
+
+The largest `us` value identifies the peak. All timings are CPU wall time
+in microseconds, including any waits. To account for the full interval
+between swaps, add these fields.
+
+| Field | Work |
+| --- | --- |
+| `maintenance` | Previous frame's reporting, logging and request polling |
+| `input` | Controller samples and tour input |
+| `ui` | Shell update, settings and artwork processing |
+| `feedback` | Sound cues, controller feedback and music pumping |
+| `render` | Composition, draw submission and presentation |
+| `capture` | Optional tour screenshot, readback and save |
+| `swap` | Display swap, including waiting for presentation |
+
+Two additional timings overlap the fields above. `upload` measures artwork
+texture creation. `file` covers settings writes, music reads, tour report
+writes and request polling. Background decoding and GPU execution are outside
+these measurements. `underruns` is the cumulative audio stream counter.
+Compare neighbouring frames to see if the count increased during a stall.
+
 ## Where the time goes
 
 A UI frame has three costs:

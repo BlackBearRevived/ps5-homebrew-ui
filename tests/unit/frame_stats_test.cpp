@@ -11,6 +11,43 @@
 namespace
 {
 
+TEST(HitchTrace, KeepsWorstFrameAndNeighboursAcrossReportBoundary)
+{
+    hui::HitchTrace trace;
+    for (unsigned i = 1; i <= 10; ++i)
+        trace.add({.number = i, .total_us = i == 4 ? 40000 : 16667});
+    trace.add({.number = 11, .design = "library", .total_us = 82320, .upload_us = 5210});
+    trace.add({.number = 12, .total_us = 38000});
+    EXPECT_TRUE(trace.take().empty());
+    trace.add({.number = 13, .total_us = 16667});
+    const auto window = trace.take();
+    ASSERT_EQ(window.size(), 5u);
+    for (unsigned i = 0; i < window.size(); ++i)
+        EXPECT_EQ(window[i].number, i + 9);
+    char line[360];
+    const int length = window[2].format(line, sizeof(line));
+    ASSERT_GT(length, 0);
+    EXPECT_LT(length, 360);
+    EXPECT_NE(std::string(line).find("frame=11 design=library us=82320"), std::string::npos);
+    EXPECT_NE(std::string(line).find("upload=5210"), std::string::npos);
+    EXPECT_TRUE(trace.take().empty());
+    trace.add({.number = 14, .total_us = 35000});
+    const auto final = trace.take(true);
+    ASSERT_EQ(final.size(), 3u);
+    EXPECT_EQ(final.front().number, 12u);
+    EXPECT_EQ(final.back().number, 14u);
+}
+
+TEST(HitchTrace, NoSpuriousFramesAtStartupOrBelowThreshold)
+{
+    hui::HitchTrace trace;
+    trace.add({.number = 2, .total_us = hui::HitchTrace::kThresholdUs - 1});
+    EXPECT_TRUE(trace.take(true).empty());
+    trace.add({.number = 3, .total_us = hui::HitchTrace::kThresholdUs});
+    EXPECT_EQ(trace.take(true).size(), 2u);
+    EXPECT_TRUE(trace.take(true).empty());
+}
+
 TEST(FrameStats, BucketsMatchPacingEdges)
 {
     EXPECT_EQ(hui::FrameStats::bucket_for(0.0), 0u);

@@ -89,9 +89,11 @@ bool Shell::take_settings_changed()
 
 void Shell::save_settings()
 {
+    const auto start = sys::monotonic_us();
     const std::string error =
         save::write_atomic(settings_path(data_root_),
                            save::encode(save::Kind::settings, 1, encode_settings(settings_)));
+    telemetry_.settings_write_us = sys::monotonic_us() - start;
     if (!error.empty())
         sys::log("[HUI] settings save failed: %s", error.c_str());
 }
@@ -130,6 +132,7 @@ void Shell::set_info_open(bool open)
 
 void Shell::update(const InputFrame &input, float dt)
 {
+    telemetry_.settings_write_us = 0;
     feedback_.clear();
     if (concepts_.empty())
         return;
