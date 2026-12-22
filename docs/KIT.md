@@ -103,6 +103,12 @@ fonts.regular.font->wrap(text, 24, width);    // lines
 ui::upper("Continue playing");                // ASCII capitals for tracked labels
 ```
 
+In 1.1, `Font::fit`, `Font::wrap` and component ellipses preserve extended
+graphemes, including combining accents, flags and joined emoji. A mark that
+cannot fit leaves an empty label. A single grapheme wider than the wrap
+width occupies its own line. The selected font still needs glyphs for the
+text you display.
+
 `context.fonts` holds seven faces:
 
 | Member | Face | Use |
@@ -214,6 +220,14 @@ frames that ask for it.
 | `stick_x`, `stick_y` | Left stick, -1..1, right and down positive, after a radial dead zone |
 | `stick2_x`, `stick2_y` | Right stick |
 | `trigger_l`, `trigger_r` | Analog triggers, 0..1 |
+| `focus_lost` | True once when a disconnect or system overlay takes input |
+
+On focus loss, `InputTracker` releases held actions, drops earlier presses
+in that sample batch and cancels navigation repeats. Each action held on
+the first usable sample stays suppressed until released. A tilted left
+stick must leave its digital navigation zone before it can navigate again.
+Other actions remain available immediately. The first sample at a normal
+startup still accepts a press.
 
 Actions: `confirm` (Cross), `back` (Circle), `north` (Triangle), `west`
 (Square), `jump_prev` / `jump_next` (L2 / R2), `menu` (Options), `l3`, `r3`.

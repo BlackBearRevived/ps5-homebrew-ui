@@ -4,6 +4,8 @@
 
 #include "ui/components/text_view.hpp"
 
+#include "core/text_edit.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -33,22 +35,6 @@ bool round_theme(const Theme &theme)
 Color mark_color(const Theme &theme)
 {
     return theme.focus.a > 0.6f ? theme.focus : theme.primary;
-}
-
-// Removes whole UTF-8 characters from the end until the line and "..." fit.
-template <typename Measure> std::string cut_to(std::string line, float width, Measure measure)
-{
-    if (measure(line) <= width)
-        return line;
-    while (!line.empty() && measure(line + "...") > width)
-    {
-        do
-            line.pop_back();
-        while (!line.empty() && (static_cast<unsigned char>(line.back()) & 0xc0) == 0x80);
-        while (!line.empty() && line.back() == ' ')
-            line.pop_back();
-    }
-    return line + "...";
 }
 
 // Greedy word wrap. '\n' forces a break; keep_indent keeps the spaces a line
@@ -91,13 +77,13 @@ void wrap_into(std::vector<std::string> &out, std::string_view text, float width
             }
             else
             {
-                out.push_back(cut_to(line, width, measure));
+                out.push_back(text_edit::fit(line, width, measure));
                 line = word;
             }
             has_word = true;
             p = stop;
         }
-        out.push_back(cut_to(line, width, measure));
+        out.push_back(text_edit::fit(line, width, measure));
         at = end + 1;
     }
 }
@@ -460,11 +446,12 @@ void TextView::build(const Fonts &fonts) const
         case TextBlockKind::key_value:
         {
             // The value keeps its words; the key gives way.
-            const std::string value = cut_to(block.value, width * 0.62f, [&](std::string_view s)
-                                             { return paint.label_width(s, body); });
+            const std::string value =
+                text_edit::fit(block.value, width * 0.62f,
+                               [&](std::string_view s) { return paint.label_width(s, body); });
             const float taken = paint.label_width(value, body);
             wrapped.push_back(
-                cut_to(block.text, std::max(width - taken - 24.0f, 40.0f), body_measure));
+                text_edit::fit(block.text, std::max(width - taken - 24.0f, 40.0f), body_measure));
             place.height = stack(0.0f, body, body_line, Face::body, Ink::muted, 0.0f);
             Line right;
             right.text = value;
@@ -483,8 +470,8 @@ void TextView::build(const Fonts &fonts) const
             if (!block.text.empty())
             {
                 const float size = style.caption_size;
-                wrapped.push_back(cut_to(block.text, width, [&](std::string_view s)
-                                         { return paint.body_width(s, size); }));
+                wrapped.push_back(text_edit::fit(block.text, width, [&](std::string_view s)
+                                                 { return paint.body_width(s, size); }));
                 place.height +=
                     stack(0.0f, size, size * 1.5f, Face::body, Ink::muted, picture + 6.0f) + 6.0f;
             }

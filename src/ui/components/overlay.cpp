@@ -4,6 +4,8 @@
 
 #include "ui/components/overlay.hpp"
 
+#include "core/text_edit.hpp"
+
 #include "ui/pixel_font.hpp"
 
 #include <algorithm>
@@ -32,20 +34,6 @@ bool can_frost(const Canvas &canvas, const Theme &theme)
     return theme.style == SurfaceStyle::glass || theme.style == SurfaceStyle::flat ||
            theme.style == SurfaceStyle::soft || theme.style == SurfaceStyle::outline ||
            theme.style == SurfaceStyle::glow;
-}
-
-// Removes whole UTF-8 characters from the end until the line and "..." fit.
-template <typename Measure> std::string ellipsize(std::string line, float width, Measure measure)
-{
-    while (!line.empty() && measure(line + "...") > width)
-    {
-        do
-            line.pop_back();
-        while (!line.empty() && (static_cast<unsigned char>(line.back()) & 0xc0) == 0x80);
-        while (!line.empty() && line.back() == ' ')
-            line.pop_back();
-    }
-    return line + "...";
 }
 
 // Greedy word wrap. Measuring is the caller's, so one routine serves every
@@ -108,7 +96,7 @@ std::vector<std::string> wrap(std::string_view text, float width, int max_lines,
         const bool last = i + 1 == lines.size();
         // A single word wider than the column is cut as well.
         if ((last && cut) || measure(lines[i]) > width)
-            lines[i] = ellipsize(lines[i], width, measure);
+            lines[i] = text_edit::fit(lines[i], width, measure, "...", last && cut);
     }
     return lines;
 }

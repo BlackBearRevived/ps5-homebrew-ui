@@ -71,7 +71,7 @@ class Font
 
     // Breaks text into lines no wider than max_width, at word boundaries; a
     // word wider than a line (a long address, text in a script that writes no
-    // spaces) breaks between code points.
+    // spaces) breaks between graphemes. A single oversized grapheme stays intact.
     std::vector<std::string> wrap(std::string_view text, float size, float max_width) const;
 
     // Another face for the code points this one lacks: a font for other

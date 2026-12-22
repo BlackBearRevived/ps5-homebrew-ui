@@ -4,6 +4,8 @@
 
 #include "gfx/font.hpp"
 
+#include "core/text_edit.hpp"
+
 #include <algorithm>
 #include <cstring>
 
@@ -125,24 +127,10 @@ float Font::kern(std::uint32_t first, std::uint32_t second) const
 
 std::string Font::fit(std::string_view text, float size, float max_width, float tracking) const
 {
-    if (measure(text, size, tracking) <= max_width)
-        return std::string(text);
     constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
     const std::string_view mark = has_glyph(0x2026) ? kEllipsis : std::string_view("...");
-    std::string best;
-    for (std::size_t index = 0; index < text.size();)
-    {
-        const std::size_t start = index;
-        next_codepoint(text, &index);
-        std::string candidate(text.substr(0, start));
-        while (!candidate.empty() && candidate.back() == ' ')
-            candidate.pop_back();
-        candidate.append(mark);
-        if (measure(candidate, size, tracking) > max_width)
-            break;
-        best = std::move(candidate);
-    }
-    return best;
+    return text_edit::fit(
+        text, max_width, [&](std::string_view s) { return measure(s, size, tracking); }, mark);
 }
 
 bool Font::has_glyph(std::uint32_t codepoint) const
@@ -268,23 +256,19 @@ std::vector<std::string> Font::wrap(std::string_view text, float size, float max
             {
                 if (!line.empty())
                     lines.push_back(line);
-                // The word starts a line of its own. One wider than the line
-                // gives up as many code points as fit, line after line.
+                // Always advance one complete cluster, even if it alone is
+                // wider than the line. Never remeasure the entire suffix.
                 std::size_t start = 0;
-                while (measure(word.substr(start), size) > max_width)
+                for (std::size_t end = 0; end < word.size();)
                 {
-                    std::size_t end = start;
-                    next_codepoint(word, &end);
-                    for (std::size_t next = end; next < word.size(); end = next)
+                    const std::size_t next =
+                        end + text_edit::first_grapheme_bytes(word.substr(end));
+                    if (end > start && measure(word.substr(start, next - start), size) > max_width)
                     {
-                        next_codepoint(word, &next);
-                        if (measure(word.substr(start, next - start), size) > max_width)
-                            break;
+                        lines.emplace_back(word.substr(start, end - start));
+                        start = end;
                     }
-                    if (end >= word.size())
-                        break;
-                    lines.emplace_back(word.substr(start, end - start));
-                    start = end;
+                    end = next;
                 }
                 line.assign(word.substr(start));
             }
