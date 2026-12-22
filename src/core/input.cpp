@@ -98,26 +98,33 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
             if (usable_ || held_ != 0)
                 lost = true;
             frame.released |= held_;
+            frame.pressed = 0;
             held_ = 0;
+            blocked_ = ~std::uint32_t{0};
+            wait_for_center_ = true;
+            nav_held_ = Direction::none;
             connected_ = sample.connected;
             usable_ = false;
             continue;
         }
         usable_ = true;
-        const std::uint32_t actions = map_buttons(sample, settings_.swap_confirm);
+        const std::uint32_t raw = map_buttons(sample, settings_.swap_confirm);
+        blocked_ &= raw;
+        const std::uint32_t actions = raw & ~blocked_;
         frame.pressed |= actions & ~held_;
         frame.released |= held_ & ~actions;
         held_ = actions;
         connected_ = true;
         last_ = sample;
-        have_state_ = true;
+        if (wait_for_center_ && stick_direction(sample) == Direction::none)
+            wait_for_center_ = false;
     }
     frame.held = held_;
     frame.connected = connected_;
     frame.focus_lost = lost;
 
     // Analog sticks for pointer and dial modes (radial deadzone, rescaled to 0..1).
-    if (connected_ && have_state_ && usable_)
+    if (usable_)
     {
         const auto stick = [&](std::uint8_t raw_x, std::uint8_t raw_y, float *out_x, float *out_y)
         {
@@ -131,17 +138,20 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
             *out_x = x / length * scaled;
             *out_y = y / length * scaled;
         };
-        stick(last_.left_x, last_.left_y, &frame.stick_x, &frame.stick_y);
+        if (!wait_for_center_)
+            stick(last_.left_x, last_.left_y, &frame.stick_x, &frame.stick_y);
         stick(last_.right_x, last_.right_y, &frame.stick2_x, &frame.stick2_y);
-        frame.trigger_l = static_cast<float>(last_.l2) / 255.0f;
-        frame.trigger_r = static_cast<float>(last_.r2) / 255.0f;
+        if (!(blocked_ & action_bit(Action::jump_prev)))
+            frame.trigger_l = static_cast<float>(last_.l2) / 255.0f;
+        if (!(blocked_ & action_bit(Action::jump_next)))
+            frame.trigger_r = static_cast<float>(last_.r2) / 255.0f;
     }
 
     // Navigation: a new direction fires at once; holding it repeats. A tap
     // shorter than a frame still fires through the accumulated press edge.
     Direction current = direction_from_actions(held_);
     bool from_stick = false;
-    if (current == Direction::none && connected_ && have_state_)
+    if (current == Direction::none && usable_ && !wait_for_center_)
     {
         current = stick_direction(last_);
         from_stick = current != Direction::none;

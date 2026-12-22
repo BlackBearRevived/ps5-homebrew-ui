@@ -132,6 +132,48 @@ TEST(Input, FocusLostFiresOnceWhileOverlayOwnsInput)
     EXPECT_TRUE(tracker.update(overlay, 4000).focus_lost);
 }
 
+TEST(Input, InterceptionStopsStickRepeatUntilCentered)
+{
+    InputTracker tracker;
+    const PadSample right = sample(0, 255);
+    const PadSample overlay = sample(bits::kIntercepted);
+    EXPECT_EQ(tracker.update({&right, 1}, 0).nav, Direction::right);
+    EXPECT_TRUE(tracker.update({&overlay, 1}, 20000).focus_lost);
+    EXPECT_EQ(tracker.update({&overlay, 1}, 360000).nav, Direction::none);
+    EXPECT_EQ(tracker.update({}, 480000).nav, Direction::none);
+    const auto resumed = tracker.update({&right, 1}, 500000);
+    EXPECT_EQ(resumed.nav, Direction::none);
+    EXPECT_FLOAT_EQ(resumed.stick_x, 0);
+    const PadSample fresh[] = {sample(0), right};
+    const auto moved = tracker.update(fresh, 520000);
+    EXPECT_EQ(moved.nav, Direction::right);
+    EXPECT_FALSE(moved.nav_repeat);
+}
+
+TEST(Input, RecoveryRequiresReleasePerActionAndDiscardsEarlierEdges)
+{
+    for (const auto lost : {sample(bits::kIntercepted), PadSample{}})
+    {
+        InputTracker tracker;
+        tracker.set_settings({.swap_confirm = true});
+        const auto held = sample(bits::kCircle | bits::kDown);
+        const PadSample interrupted[] = {held, lost};
+        const auto frame = tracker.update(interrupted, 0);
+        EXPECT_TRUE(frame.focus_lost);
+        EXPECT_EQ(frame.pressed, 0u);
+        EXPECT_EQ(frame.nav, Direction::none);
+        const auto resumed = tracker.update({&held, 1}, 10000);
+        EXPECT_EQ(resumed.held, 0u);
+        EXPECT_FALSE(resumed.is_pressed(Action::confirm));
+        const PadSample other = sample(bits::kDown | bits::kCircle | bits::kCross);
+        EXPECT_TRUE(tracker.update({&other, 1}, 20000).is_pressed(Action::back));
+        const PadSample tap[] = {sample(bits::kDown), held, sample(bits::kDown)};
+        const auto fresh = tracker.update(tap, 30000);
+        EXPECT_TRUE(fresh.is_pressed(Action::confirm));
+        EXPECT_EQ(fresh.nav, Direction::none);
+    }
+}
+
 TEST(Input, AnalogTriggersMapToJumps)
 {
     PadSample s = sample(0);
