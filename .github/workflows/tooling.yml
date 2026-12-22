@@ -43,7 +43,7 @@ jobs:
       - name: Install host toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri
+          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri python3-pil
       - name: Build and run the installed-package example
         run: |
           export CC=clang-18 CXX=clang++-18
@@ -58,8 +58,11 @@ jobs:
           HOST_CC: clang-18
           HOST_CXX: clang++-18
           USE_CCACHE: 0
-        run: bash tools/visual-matrix.sh
+        run: |
+          /usr/bin/python3 -m unittest discover -s tests -p test_visual_regression.py
+          PATH="/usr/bin:$PATH" bash tools/visual-matrix.sh
       - name: Upload screenshots for review
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: component-visual-matrix
