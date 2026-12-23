@@ -19,6 +19,26 @@ Before committing a change:
 6. Name release tags with the exact `sce_sys/param.json` `contentVersion`
    (`N.NNN.NNN`, without a leading zero or a `v` prefix), such as `1.000.020`.
 
+## Checking visual changes
+
+Run `bash tools/visual-matrix.sh` with Mesa and Python 3 with Pillow and
+WebP support. The host tour renders 30 frames at 1280 × 720, covering five
+themes, three interaction states and two motion settings. The comparison
+uses the lossless RGB references under `tests/visual/`. A changed pixel
+requires an absolute difference above 24 in at least one channel. A frame
+fails when more than 0.1% of its pixels change or a 32 × 30 tile changes
+by more than about 6.3%. Local checks catch small missing controls.
+
+On failure, compare the actual PNGs in `build/visual-matrix/` with the
+expected frames and magenta highlights in its `diff/` directory. The CI
+artifact includes these images even when comparison fails. For intentional
+changes, inspect the captures, then run
+`python3 tools/visual_regression.py build/visual-matrix --update`.
+Review the reference changes and rerun the matrix before committing.
+The initial references came from the unmodified tour at `fec8e77`.
+
+## File headers
+
 Every comment-capable project file must start with this header (adapt the
 comment syntax and the one-line description):
 

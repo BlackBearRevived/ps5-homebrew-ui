@@ -164,6 +164,24 @@ TEST(Font, DecodesUtf8)
     EXPECT_EQ(index, text.size());
 }
 
+TEST(Font, FitAndWrapPreserveWholeGraphemes)
+{
+    const Font &font = inter();
+    const std::string accent = "e\xCC\x81";
+    const std::string name = "Caf" + accent + " del Mar";
+    const std::string mark = font.has_glyph(0x2026) ? "\xE2\x80\xA6" : "...";
+    EXPECT_EQ(font.fit(name, 32, font.measure("Cafe" + mark, 32)), "Caf" + mark);
+    EXPECT_EQ(font.fit(name, 32, 1), "");
+    const auto lines = font.wrap(name, 32, font.measure("Cafe", 32));
+    ASSERT_GE(lines.size(), 2u);
+    EXPECT_EQ(lines[0], "Caf");
+    EXPECT_TRUE(lines[1].starts_with(accent));
+    const std::string flag = "🇧🇷";
+    const std::string family = "👩‍👩‍👧";
+    EXPECT_EQ(font.wrap(accent + flag + family, 32, 1),
+              (std::vector<std::string>{accent, flag, family}));
+}
+
 TEST(Font, WrapsAtWordsAndNewlines)
 {
     const Font &font = inter();

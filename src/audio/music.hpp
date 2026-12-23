@@ -72,6 +72,11 @@ class MusicPlayer
     // Lowers the music under a sting for a moment.
     void duck();
     void pump(float dt);
+    // Time spent reading tracks during the most recent pump.
+    std::int64_t read_us() const
+    {
+        return read_us_;
+    }
 
     // The song playing now (file name without .ogg), or "".
     const std::string &current() const
@@ -94,6 +99,7 @@ class MusicPlayer
     void apply_gain(float seconds);
 
     Mixer *mixer_ = nullptr;
+    std::int64_t read_us_ = 0;
     std::string directory_;
     std::vector<std::string> playlist_;
     std::size_t next_ = 0; // index in playlist_ of the song after this one

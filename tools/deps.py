@@ -271,7 +271,11 @@ def download(urls, expected=None, name="download"):
     failures = []
     for url in urls:
         for attempt in (1, 2, 3):
-            temporary = Path(tempfile.mkstemp(prefix=".download-", dir=DOWNLOADS)[1])
+            # fetch_url opens its own handle. On WSL a leaked descriptor can
+            # leave the renamed archive invisible to the extractor until exit.
+            fd, path = tempfile.mkstemp(prefix=".download-", dir=DOWNLOADS)
+            os.close(fd)
+            temporary = Path(path)
             try:
                 fetch_url(url, temporary)
                 actual = sha256_file(temporary)

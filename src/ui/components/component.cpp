@@ -4,6 +4,8 @@
 
 #include "ui/components/component.hpp"
 
+#include "core/text_edit.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -45,38 +47,16 @@ Event refuse(Feedback &feedback, const ComponentStyle &style, const InputFrame &
     return Event::refused;
 }
 
-namespace
-{
-
-// Removes whole UTF-8 characters from the end until the text and "..." fit.
-template <typename Measure> std::string fit(std::string_view text, float width, Measure measure)
-{
-    if (measure(text) <= width)
-        return std::string(text);
-    std::string cut(text);
-    while (!cut.empty())
-    {
-        do
-            cut.pop_back();
-        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xc0) == 0x80);
-        while (!cut.empty() && cut.back() == ' ')
-            cut.pop_back();
-        if (measure(cut + "...") <= width)
-            break;
-    }
-    return cut + "...";
-}
-
-} // namespace
-
 std::string fit_label(const Painter &paint, std::string_view text, float size, float width)
 {
-    return fit(text, width, [&](std::string_view s) { return paint.label_width(s, size); });
+    return text_edit::fit(text, width,
+                          [&](std::string_view s) { return paint.label_width(s, size); });
 }
 
 std::string fit_body(const Painter &paint, std::string_view text, float size, float width)
 {
-    return fit(text, width, [&](std::string_view s) { return paint.body_width(s, size); });
+    return text_edit::fit(text, width,
+                          [&](std::string_view s) { return paint.body_width(s, size); });
 }
 
 void Highlight::snap(const Rect &r)

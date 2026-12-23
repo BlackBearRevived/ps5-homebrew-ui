@@ -43,6 +43,7 @@ struct Telemetry
     double uptime = 0.0; // seconds since the app opened
     float first_present_ms = 0.0f;
     std::size_t artwork_peak_bytes = 0;
+    std::int64_t settings_write_us = 0;
 
     void push(float ms)
     {

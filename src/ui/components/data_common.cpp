@@ -4,6 +4,8 @@
 
 #include "ui/components/data_common.hpp"
 
+#include "core/text_edit.hpp"
+
 #include "ui/components/progress.hpp"
 
 #include <algorithm>
@@ -75,18 +77,8 @@ float draw_number(Painter &paint, gfx::DrawList &list, std::string_view text, fl
 
 std::string fit_number(const Painter &paint, std::string_view text, float size, float width)
 {
-    if (number_width(paint, text, size) <= width)
-        return std::string(text);
-    std::string cut(text);
-    while (!cut.empty())
-    {
-        do
-            cut.pop_back();
-        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xc0) == 0x80);
-        if (number_width(paint, cut + "...", size) <= width)
-            break;
-    }
-    return cut + "...";
+    return text_edit::fit(text, width,
+                          [&](std::string_view s) { return number_width(paint, s, size); });
 }
 
 std::string format_value(double value, int decimals)

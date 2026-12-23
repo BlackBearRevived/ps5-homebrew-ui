@@ -4,6 +4,7 @@
 
 #include "concept_fixture.hpp"
 #include "concepts/concepts.hpp"
+#include "ui/components/overlay.hpp"
 #include "ui/glyphs.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
@@ -18,6 +19,19 @@ namespace
 class RoadmapCorrectness : public hui::testing::ConceptFixture
 {
 };
+
+TEST_F(RoadmapCorrectness, ComponentEllipsesRespectGraphemesAndAvailableWidth)
+{
+    using namespace hui;
+    gfx::DrawList list;
+    ui::Painter paint(list, fonts_, *ui::find_theme("acrylic"));
+    const std::string word = "Cafe\xCC\x81xxxxxxxx";
+    const float width = paint.body_width("Cafe...", 32);
+    EXPECT_EQ(ui::fit_body(paint, word, 32, width), "Caf...");
+    EXPECT_EQ(ui::fit_label(paint, word, 32, paint.label_width("Cafe...", 32)), "Caf...");
+    EXPECT_EQ(ui::fit_body(paint, word, 32, 1), "");
+    EXPECT_EQ(ui::wrap_body(paint, "One\nTwo", 32, 400, 1), (std::vector<std::string>{"One..."}));
+}
 
 TEST_F(RoadmapCorrectness, ThemeTextContrast)
 {

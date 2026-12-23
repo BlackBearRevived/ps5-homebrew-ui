@@ -65,7 +65,7 @@ int length(std::string_view text)
     return result;
 }
 
-void erase_first(std::string &text)
+std::size_t first_grapheme_bytes(std::string_view text)
 {
     std::size_t end = 0;
     boundaries(text,
@@ -74,7 +74,12 @@ void erase_first(std::string &text)
                    end = at;
                    return false;
                });
-    text.erase(0, end);
+    return end;
+}
+
+void erase_first(std::string &text)
+{
+    text.erase(0, first_grapheme_bytes(text));
 }
 
 void erase_last(std::string &text)

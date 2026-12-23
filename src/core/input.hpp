@@ -149,8 +149,10 @@ class InputTracker
     InputSettings settings_;
     std::uint32_t held_ = 0;
     bool connected_ = false;
-    bool have_state_ = false;
     bool usable_ = false; // last sample was ours (connected, not intercepted)
+    // A held control on return belongs to the overlay until it is released.
+    std::uint32_t blocked_ = 0;
+    bool wait_for_center_ = false;
     PadSample last_{};
     Direction nav_held_ = Direction::none;
     std::uint64_t nav_next_us_ = 0;
