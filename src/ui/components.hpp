@@ -82,6 +82,7 @@
 #include "ui/components/text_view.hpp"
 #include "ui/components/timeline.hpp"
 #include "ui/components/toast.hpp"
+#include "ui/components/tools.hpp"
 #include "ui/components/tooltip.hpp"
 #include "ui/components/transfer_center.hpp"
 #include "ui/components/transition.hpp"

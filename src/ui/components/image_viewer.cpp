@@ -22,6 +22,12 @@ namespace
 
 constexpr float kMarkRoom = 10.0f; // under the thumbnails, for the marker
 
+float oriented_aspect(const ViewerImage &image)
+{
+    const float original = std::max(image.aspect, 0.01f);
+    return (image.quarter_turns & 1) ? 1.f / original : original;
+}
+
 bool round_theme(const Theme &theme)
 {
     return theme.corner == Corner::round && theme.radius >= 2.0f;
@@ -40,6 +46,15 @@ void ImageViewer::set_images(std::vector<ViewerImage> images)
     images_ = std::move(images);
     const int count = static_cast<int>(images_.size());
     set_index(std::clamp(index_, 0, std::max(count - 1, 0)), true);
+}
+
+void ImageViewer::rotate_clockwise()
+{
+    if (images_.empty())
+        return;
+    auto &turns = images_[index_].quarter_turns;
+    turns = ((turns & 3) + 1) % 4;
+    set_index(index_);
 }
 
 void ImageViewer::set_bounds(const Rect &bounds)
@@ -104,7 +119,7 @@ Rect ImageViewer::strip() const
 void ImageViewer::fitted(int index, float *w, float *h) const
 {
     const Rect in = inner_stage();
-    const float aspect = std::max(images_[static_cast<std::size_t>(index)].aspect, 0.01f);
+    const float aspect = oriented_aspect(images_[index]);
     *w = std::max(std::min(in.w, in.h * aspect), 1.0f);
     *h = *w / aspect;
 }
@@ -126,7 +141,7 @@ float ImageViewer::actual_scale(int index) const
     float w = 1.0f;
     float h = 1.0f;
     fitted(index, &w, &h);
-    return image.pixel_width * style.pixel_scale / w;
+    return image.pixel_width * style.pixel_scale / ((image.quarter_turns & 1) ? h : w);
 }
 
 float ImageViewer::min_scale() const
@@ -519,9 +534,14 @@ void ImageViewer::draw_picture(Canvas &canvas, const ViewerImage &image, int ind
     const float v = (y0 - where.y) / where.h;
     if (image.texture != 0)
     {
-        const Rect part{image.uv.x + image.uv.w * u, image.uv.y + image.uv.h * v,
-                        image.uv.w * visible.w / where.w, image.uv.h * visible.h / where.h};
-        list.image(image.texture, visible, part, Color{1.0f, 1.0f, 1.0f, alpha}, corner);
+        Rect crop{u, v, visible.w / where.w, visible.h / where.h};
+        // Invert the orientation to crop in source texture coordinates.
+        for (int i = 0; i < (image.quarter_turns & 3); ++i)
+            crop = {crop.y, 1.f - crop.x - crop.w, crop.h, crop.w};
+        const Rect part{image.uv.x + image.uv.w * crop.x, image.uv.y + image.uv.h * crop.y,
+                        image.uv.w * crop.w, image.uv.h * crop.h};
+        list.image_turned(image.texture, visible, part, Color{1.f, 1.f, 1.f, alpha},
+                          image.quarter_turns, corner);
         return;
     }
     const Theme &theme = style.theme;
@@ -575,7 +595,7 @@ void ImageViewer::draw_overlays(Canvas &canvas, Painter &paint) const
     const float map = tween::clamp01(cropped_.value);
     if (style.minimap && map > 0.01f)
     {
-        const float aspect = std::max(image.aspect, 0.01f);
+        const float aspect = oriented_aspect(image);
         float w = aspect >= 1.0f ? style.minimap_size : style.minimap_size * aspect;
         float h = w / aspect;
         if (h > in.h * 0.5f)
@@ -697,7 +717,7 @@ void ImageViewer::draw_strip(Canvas &canvas, Painter &paint) const
         const Rect shown = cell.inset(thumb * (1.0f - scale) * 0.5f);
         // The thumbnail is a square cut from the middle of the picture.
         const ViewerImage &image = images_[static_cast<std::size_t>(i)];
-        const float aspect = std::max(image.aspect, 0.01f);
+        const float aspect = oriented_aspect(image);
         const Rect where =
             aspect >= 1.0f
                 ? Rect{shown.cx() - shown.h * aspect * 0.5f, shown.y, shown.h * aspect, shown.h}

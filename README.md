@@ -19,7 +19,7 @@ info panel and choose **Home** to return.
 <img src="docs/media/switcher.webp" width="860" alt="L1 and R1 cycling through every design in the app">
 
 <!-- BEGIN:counts -->
-**26 designs** &middot; **34 themes** &middot; **106 reusable components**
+**26 designs** &middot; **34 themes** &middot; **120 reusable components**
 <!-- END:counts -->
 &middot; **67 sound effects** in two sets &middot; **one OpenGL 4.6 shader** behind all of it
 

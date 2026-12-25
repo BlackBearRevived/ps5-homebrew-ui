@@ -150,6 +150,7 @@ COMPONENT_GROUPS = [
     ("game", "Game"),
     ("layout", "Layout"),
     ("atlas", "World Atlas"),
+    ("tools", "Homebrew tools"),
 ]
 
 

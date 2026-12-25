@@ -1020,6 +1020,37 @@ Source: [`src/concepts/components.cpp`](../src/concepts/components.cpp) &middot;
 <td width="50%" valign="top"><img src="media/designs/components-structure-vertical.jpg" alt="Component Library: components-structure-vertical"></td>
 <td width="50%" valign="top"><img src="media/designs/components-structure.jpg" alt="Component Library: components-structure"></td>
 </tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-article.jpg" alt="Component Library: components-tools-article"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-commands.jpg" alt="Component Library: components-tools-commands"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-conflict.jpg" alt="Component Library: components-tools-conflict"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-connect.jpg" alt="Component Library: components-tools-connect"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-controller.jpg" alt="Component Library: components-tools-controller"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-devices.jpg" alt="Component Library: components-tools-devices"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-equalizer.jpg" alt="Component Library: components-tools-equalizer"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-files.jpg" alt="Component Library: components-tools-files"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-images.jpg" alt="Component Library: components-tools-images"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-lobby.jpg" alt="Component Library: components-tools-lobby"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-log.jpg" alt="Component Library: components-tools-log"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-qr.jpg" alt="Component Library: components-tools-qr"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-queue.jpg" alt="Component Library: components-tools-queue"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-saves.jpg" alt="Component Library: components-tools-saves"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-storage.jpg" alt="Component Library: components-tools-storage"></td>
+</tr>
 </table>
 
 <a id="toolbox"></a>

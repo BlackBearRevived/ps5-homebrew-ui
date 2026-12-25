@@ -62,7 +62,14 @@ void main()
     v_half = 0.5 * size;
     v_t = (shape == 0 && a_extra.y > 0.5) ? clamp(local.x / max(size.x, 1e-3), 0.0, 1.0)
                                           : clamp(local.y / max(size.y, 1e-3), 0.0, 1.0);
-    v_uv = mix(a_extra.xy, a_extra.zw, corner);
+    vec2 uvCorner = corner;
+    if (shape == 3) {
+        int turns = int(a_params.y);
+        if (turns == 1) uvCorner = vec2(corner.y, 1.0 - corner.x);
+        if (turns == 2) uvCorner = 1.0 - corner;
+        if (turns == 3) uvCorner = vec2(1.0 - corner.y, corner.x);
+    }
+    v_uv = mix(a_extra.xy, a_extra.zw, uvCorner);
     v_top = a_top;
     v_bottom = a_bottom;
     v_border = a_border;

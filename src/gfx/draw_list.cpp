@@ -268,6 +268,13 @@ void DrawList::star(float cx, float cy, float radius, Color fill, float outline)
     set4(i.params, 0.0f, outline * transform_.scale, 0.0f, static_cast<float>(Shape::star));
 }
 
+void DrawList::image_turned(std::uint32_t texture, const Rect &r, const Rect &uv, Color tint,
+                            int quarter_turns, float radius)
+{
+    image(texture, r, uv, tint, radius);
+    instances_.back().params[1] = static_cast<float>((quarter_turns % 4 + 4) % 4);
+}
+
 void DrawList::image(std::uint32_t texture, const Rect &r, const Rect &uv, Color tint, float radius)
 {
     Instance &i = append(texture);

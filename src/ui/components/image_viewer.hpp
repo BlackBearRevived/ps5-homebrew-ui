@@ -27,6 +27,7 @@ struct ViewerImage
     gfx::Color top{0, 0, 0, 0};    // placeholder gradient; alpha 0 uses the theme's well colour
     gfx::Color bottom{0, 0, 0, 0}; // ... its lower end; alpha 0 repeats `top`
     int tag = 0;                   // yours
+    int quarter_turns = 0;         // clockwise texture orientation
 };
 
 enum class ZoomMode : std::uint8_t
@@ -119,6 +120,7 @@ class ImageViewer
         active_ = active;
     }
 
+    void rotate_clockwise();
     int index() const
     {
         return index_;

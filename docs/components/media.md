@@ -148,6 +148,11 @@ it is a gallery with a filmstrip and a counter. Only the visible part of a
 picture is drawn: its uv rectangle is cropped, so a zoomed picture needs no
 clip and keeps rounded corners.
 
+Call `viewer.rotate_clockwise()` for a quarter turn of the current texture.
+Each `ViewerImage` stores its own `quarter_turns`. The viewer recentres and
+recalculates fit, fill and actual size. A custom picture callback handles its
+own orientation. The Tools gallery binds rotation to Triangle.
+
 ```cpp
 ui::ImageViewer viewer;
 viewer.style.theme = theme;

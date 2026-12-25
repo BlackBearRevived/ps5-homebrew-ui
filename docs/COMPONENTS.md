@@ -131,6 +131,7 @@ Rectangles come from the layout helpers (`ui::Row`, `ui::Column`,
 | [Game](#game) | `PauseMenu`, `UnlockPopup`, `ProfilePicker`, `InventoryGrid`, `HealthBar`, `AmmoCounter`, `ObjectiveTracker`, `MinimapFrame`, `NodeMap` | [components/game.md](components/game.md) |
 | [Layout](#layout) | `FocusGroup`, `Row`, `Column`, `GridLayout`, `Wrap`, `SpringLayout`, `SplitView`, `ScrollArea`, `Panel`, `Divider`, `SectionHeader`, `Spacer`, `Transition` | [components/layout.md](components/layout.md) |
 | [World Atlas](#atlas) | `CountryPicker` | [components/atlas.md](components/atlas.md) |
+| [Homebrew tools](#tools) | `DeviceBrowser`, `FilePicker`, `StorageManager`, `ConnectionPanel`, `GamepadTester`, `CommandPalette`, `VirtualLog`, `QueueEditor`, `QRDisplay`, `ConflictDialog`, `RichTextView`, `SaveSlotBrowser`, `PartyLobby`, `Equalizer` | [components/tools.md](components/tools.md) |
 
 <a id="lists"></a>
 
@@ -472,6 +473,46 @@ Rectangles come from the layout helpers (`ui::Row`, `ui::Column`,
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="media/designs/components-atlas.jpg" alt="World Atlas: components-atlas"></td>
+</tr>
+</table>
+
+<a id="tools"></a>
+
+### Homebrew tools
+
+`ui::DeviceBrowser`, `ui::FilePicker`, `ui::StorageManager`, `ui::ConnectionPanel`, `ui::GamepadTester`, `ui::CommandPalette`, `ui::VirtualLog`, `ui::QueueEditor`, `ui::QRDisplay`, `ui::ConflictDialog`, `ui::RichTextView`, `ui::SaveSlotBrowser`, `ui::PartyLobby`, `ui::Equalizer` &middot; [knobs, slots, events and cues](components/tools.md)
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-article.jpg" alt="Homebrew tools: components-tools-article"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-commands.jpg" alt="Homebrew tools: components-tools-commands"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-conflict.jpg" alt="Homebrew tools: components-tools-conflict"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-connect.jpg" alt="Homebrew tools: components-tools-connect"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-controller.jpg" alt="Homebrew tools: components-tools-controller"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-devices.jpg" alt="Homebrew tools: components-tools-devices"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-equalizer.jpg" alt="Homebrew tools: components-tools-equalizer"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-files.jpg" alt="Homebrew tools: components-tools-files"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-images.jpg" alt="Homebrew tools: components-tools-images"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-lobby.jpg" alt="Homebrew tools: components-tools-lobby"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-log.jpg" alt="Homebrew tools: components-tools-log"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-qr.jpg" alt="Homebrew tools: components-tools-qr"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-queue.jpg" alt="Homebrew tools: components-tools-queue"></td>
+<td width="50%" valign="top"><img src="media/designs/components-tools-saves.jpg" alt="Homebrew tools: components-tools-saves"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="media/designs/components-tools-storage.jpg" alt="Homebrew tools: components-tools-storage"></td>
 </tr>
 </table>
 
