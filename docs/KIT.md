@@ -271,8 +271,8 @@ Stated plainly, so you do not look for it:
 - **No retained widget tree or layout engine.** Screens are immediate mode:
   you compute rectangles and draw. For a controller-driven UI of fixed
   resolution this is less code, not more.
-- **No rotation of text or images**, only of rounded rectangles and
-  triangles. No non-uniform scale: `push_transform` scales both axes alike.
+- **Rotation** supports rounded rectangles, triangles and quarter turns of
+  textures with `image_turned`. Text stays upright. `push_transform` scales both axes alike.
 - **`glow` and `shadow` are filled.** They light the area under a shape as
   well as around it: draw them first, then the shape on top.
 - **No rounded clipping.** Clips are rectangles; rounded images use the
