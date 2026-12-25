@@ -49,7 +49,7 @@ constexpr gallery::PageFactory kPages[] = {
     gallery::make_actions_page,   gallery::make_forms_page,       gallery::make_pickers_page,
     gallery::make_entry_page,     gallery::make_indicators_page,  gallery::make_data_page,
     gallery::make_media_page,     gallery::make_game_page,        gallery::make_layout_page,
-    gallery::make_apps_page,      gallery::make_atlas_page,
+    gallery::make_apps_page,      gallery::make_atlas_page,       gallery::make_tools_page,
 };
 
 constexpr float kMargin = 96.0f;
@@ -117,7 +117,8 @@ class Components final : public app::Concept
             restyle();
 
         const int count = static_cast<int>(pages_.size());
-        if (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev))
+        if (!page().owns_triggers() &&
+            (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev)))
         {
             direction_ = input.is_pressed(Action::jump_next) ? 1 : -1;
             previous_page_ = page_;
@@ -292,7 +293,8 @@ class Components final : public app::Concept
             if (count < 8)
                 hints[count++] = hint;
         }
-        hints[count++] = {ui::Button::l2, "Page", ui::Button::r2};
+        if (!pages_[static_cast<std::size_t>(page_)]->owns_triggers())
+            hints[count++] = {ui::Button::l2, "Page", ui::Button::r2};
         hints[count++] = {ui::Button::options, "Theme"};
         const bool swap = context_.settings.swap_confirm;
         ui::GlyphStyle glyphs =

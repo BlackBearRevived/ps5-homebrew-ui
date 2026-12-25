@@ -43,8 +43,12 @@ class Page
     virtual void enter()
     {
     }
-    // Every input except the gallery's own: L1/R1 and the touchpad (shell),
-    // L2/R2 (page) and Options (theme).
+    // A keyboard or controller test can temporarily take over the page buttons.
+    virtual bool owns_triggers() const
+    {
+        return false;
+    }
+    // The shell owns L1/R1 and the touchpad. Options changes the theme.
     virtual void update(const InputFrame &input, float dt, ui::Feedback &feedback) = 0;
     virtual void draw(ui::Canvas &canvas) const = 0;
     // Drawn after the page and the gallery's header, under the hint row:
@@ -80,6 +84,7 @@ std::unique_ptr<Page> make_game_page(app::Context &context);
 std::unique_ptr<Page> make_layout_page(app::Context &context);
 std::unique_ptr<Page> make_notifications_page(app::Context &context);
 std::unique_ptr<Page> make_atlas_page(app::Context &context);
+std::unique_ptr<Page> make_tools_page(app::Context &context);
 std::unique_ptr<Page> make_apps_page(app::Context &context);
 
 } // namespace hui::concepts::gallery
