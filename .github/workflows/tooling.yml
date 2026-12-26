@@ -43,7 +43,7 @@ jobs:
       - name: Install host toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri python3-pil
+          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri python3-pil libx11-dev libglx-dev xvfb xauth pkg-config
       - name: Build and run the installed-package example
         run: |
           export CC=clang-18 CXX=clang++-18
@@ -53,6 +53,15 @@ jobs:
           cmake -S examples/consumer -B build/consumer-app -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/hui"
           cmake --build build/consumer-app
           ctest --test-dir build/consumer-app --output-on-failure
+      - name: Exercise the desktop preview and standalone starters
+        env:
+          CXX: clang++-18
+          HOST_CC: clang-18
+          HOST_CXX: clang++-18
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          xvfb-run -a bash tools/test-starters.sh "$RUNNER_TEMP/hui"
+          HUI_PREVIEW_SMOKE=1 xvfb-run -a make preview DESIGN=library THEME=cinema
       - name: Render the component matrix in Mesa
         env:
           HOST_CC: clang-18

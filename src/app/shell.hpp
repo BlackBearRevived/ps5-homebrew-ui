@@ -6,6 +6,7 @@
 
 #include "app/concept.hpp"
 #include "core/tween.hpp"
+#include "ui/inspector.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -39,6 +40,28 @@ class Shell
     void update(const InputFrame &input, float dt);
     // Queues this frame's layers; the caller presents them.
     void compose(gfx::Renderer &renderer);
+    void toggle_inspector()
+    {
+        inspecting_ = !inspecting_;
+    }
+    void move_inspector()
+    {
+        inspector_.left = !inspector_.left;
+    }
+    bool offline() const
+    {
+        return context_.offline;
+    }
+    void set_offline(bool value)
+    {
+        context_.offline = value;
+    }
+    bool preview(std::string_view design, std::string_view theme);
+    void preview_layout(bool large, bool reduced)
+    {
+        settings_.large_text = large;
+        settings_.reduced_motion = reduced;
+    }
     // Records the active design's frame without rendering it. A console draws
     // every frame; a tour on a PC only renders its pictures, so it calls this
     // on the other frames to keep draw-time work (lazy text layout) honest.
@@ -113,6 +136,8 @@ class Shell
     tween::Timer transition_;
     Frame frames_[2];
     gfx::DrawList chrome_;
+    ui::Inspector inspector_;
+    bool inspecting_ = false;
     Feedback feedback_;
     std::uint32_t glass_texture_ = 0;
     std::string version_;

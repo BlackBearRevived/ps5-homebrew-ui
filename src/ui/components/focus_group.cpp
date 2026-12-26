@@ -304,7 +304,12 @@ int FocusGroup::neighbour(Direction direction) const
 
 int FocusGroup::resolve(Direction direction, bool wrap) const
 {
-    const FocusItem *focused = item(focus_);
+    return resolve_from(focus_, direction, wrap);
+}
+
+int FocusGroup::resolve_from(int id, Direction direction, bool wrap) const
+{
+    const FocusItem *focused = item(id);
     if (focused == nullptr || direction == Direction::none)
         return -1;
     const int fixed = override_of(*focused, direction);
@@ -524,8 +529,46 @@ void FocusGroup::update(float dt)
     highlight_.update(dt, style);
 }
 
+void FocusGroup::trace_focus(gfx::DrawList &list) const
+{
+    if (!layers_.empty())
+        list.trace->owner("Focus scope " + std::to_string(layers_.back().scope), true);
+    std::vector<int> queue;
+    std::vector<bool> seen(items_.size());
+    const int start = find(focus_);
+    if (start >= 0)
+    {
+        queue.push_back(focus_);
+        seen[start] = true;
+    }
+    for (std::size_t i = 0; i < queue.size(); ++i)
+    {
+        for (auto dir : {Direction::up, Direction::down, Direction::left, Direction::right})
+        {
+            const int next = resolve_from(queue[i], dir, style.wrap);
+            const int index = find(next);
+            if (index < 0)
+                continue;
+            if (i == 0)
+                list.trace->destination(list.mapped(items_[start].rect),
+                                        list.mapped(items_[index].rect), next);
+            if (!seen[index])
+            {
+                seen[index] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < items_.size(); ++i)
+        if (navigable(items_[i]))
+            list.trace->control(list.mapped(items_[i].rect), items_[i].id, items_[i].id == focus_,
+                                seen[i]);
+}
+
 void FocusGroup::draw(Canvas &canvas) const
 {
+    if (canvas.list.trace && active_)
+        trace_focus(canvas.list);
     const FocusItem *focused = item(focus_);
     if (focused == nullptr)
         return;

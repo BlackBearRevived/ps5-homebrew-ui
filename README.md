@@ -28,6 +28,7 @@ info panel and choose **Home** to return.
 [Components](docs/COMPONENTS.md) &middot;
 [The craft](docs/CRAFT.md) &middot;
 [Kit reference](docs/KIT.md) &middot;
+[Desktop preview and starters](docs/DEVELOPER_TOOLS.md) &middot;
 [Build a design](docs/BUILDING_A_DESIGN.md) &middot;
 [For AI agents](AGENTS.md)
 

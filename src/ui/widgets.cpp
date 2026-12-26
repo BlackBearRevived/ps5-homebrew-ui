@@ -532,6 +532,8 @@ void Painter::focus_ring(const gfx::Rect &r, float radius, float amount)
 
 void Painter::panel(const gfx::Rect &r)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, false, true);
     const float radius = std::min(theme_.radius_card, std::min(r.w, r.h) * 0.5f);
     // Flat languages keep their buttons flat but may still float a card.
     if (theme_.style == SurfaceStyle::flat && theme_.shadow.a > 0.0f && theme_.shadow_blur > 0.0f)
@@ -547,6 +549,8 @@ Color Painter::action_ink(Color fallback) const
 
 void Painter::button(const gfx::Rect &r, std::string_view value, ButtonKind kind, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     const float em = 24.0f * theme_.text_scale;
     if (look.disabled)
         list_.push_opacity(0.4f);
@@ -604,6 +608,8 @@ void Painter::button(const gfx::Rect &r, std::string_view value, ButtonKind kind
 
 void Painter::toggle(const gfx::Rect &r, float value, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     value = tween::clamp01(value);
     const float radius = theme_.pill_switches ? r.h * 0.5f : control_radius(r);
     const bool strokes = stroke_only(theme_.style);
@@ -645,6 +651,8 @@ void Painter::toggle(const gfx::Rect &r, float value, const Look &look)
 
 void Painter::checkbox(const gfx::Rect &r, float value, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     value = tween::clamp01(value);
     const float radius = std::min(theme_.radius, 8.0f);
     const bool plain = stroke_only(theme_.style) || theme_.style == SurfaceStyle::bevel ||
@@ -676,6 +684,8 @@ void Painter::checkbox(const gfx::Rect &r, float value, const Look &look)
 
 void Painter::radio(const gfx::Rect &r, float value, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     value = tween::clamp01(value);
     // Square languages keep square radio buttons; the dot says "one of many".
     const bool square = theme_.radius < 2.0f;
@@ -714,6 +724,8 @@ void Painter::radio(const gfx::Rect &r, float value, const Look &look)
 
 void Painter::slider(const gfx::Rect &r, float value, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     value = tween::clamp01(value);
     const bool chunky = theme_.style == SurfaceStyle::hard || theme_.style == SurfaceStyle::bevel ||
                         theme_.style == SurfaceStyle::pixel;
@@ -772,6 +784,8 @@ void Painter::slider(const gfx::Rect &r, float value, const Look &look)
 
 void Painter::progress(const gfx::Rect &r, float value)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, false, true);
     value = tween::clamp01(value);
     const float radius = std::min(theme_.radius, r.h * 0.5f);
     well(r, radius, theme_.surface_high);
@@ -909,6 +923,8 @@ void Painter::field(const gfx::Rect &r, std::string_view value, bool caret, cons
 
 void Painter::chip(const gfx::Rect &r, std::string_view value, float selected, const Look &look)
 {
+    if (list_.trace)
+        list_.trace->control(list_.mapped(r), -1, look.focus > 0.5f, true);
     const float em = 19.0f * theme_.text_scale;
     selected = tween::clamp01(selected);
     const float radius = theme_.pill_chips ? r.h * 0.5f : control_radius(r);

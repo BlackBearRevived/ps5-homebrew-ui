@@ -222,6 +222,8 @@ void SoundBank::play(Mixer &mixer, SoundSet set, const CueEvent &event)
         return;
     PlayParams params;
     params.bus = cue_bus(event.cue);
+    static_assert(kCueCount <= 64);
+    params.cue_bit = std::uint64_t{1} << static_cast<unsigned>(event.cue);
     params.pan = std::clamp(event.pan, -1.0f, 1.0f);
     Variations *variations = find(event.cue, set);
     if (variations != nullptr)

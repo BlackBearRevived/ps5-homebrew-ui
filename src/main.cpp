@@ -406,6 +406,8 @@ int main()
         music.pump(dt);
         const auto feedback_done = sys::monotonic_us();
 
+        shell.telemetry().active_cues = mixer.active_cues();
+        shell.telemetry().haptic = patterns.active();
         shell.compose(renderer);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);

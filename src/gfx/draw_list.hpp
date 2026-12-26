@@ -160,9 +160,25 @@ struct Run
 // start new runs. The GL backend uploads once per draw.
 //
 // Angles are in radians, measured clockwise from 12 o'clock.
+struct DrawTrace
+{
+    virtual ~DrawTrace() = default;
+    virtual void owner(std::string_view name, bool modal) = 0;
+    virtual void control(Rect bounds, int id, bool focused, bool reachable) = 0;
+    virtual void destination(Rect from, Rect to, int id) = 0;
+    virtual void text_bounds(Rect bounds, Rect clip, unsigned missing) = 0;
+    virtual void clip(Rect bounds) = 0;
+};
+
 class DrawList
 {
   public:
+    // Optional, non-owning. Set before recording, cleared by clear().
+    DrawTrace *trace = nullptr;
+    Rect mapped(Rect r) const
+    {
+        return apply(r);
+    }
     void clear();
     // Quality persists across clear(). Existing primitives always draw.
     Quality quality = Quality::full;

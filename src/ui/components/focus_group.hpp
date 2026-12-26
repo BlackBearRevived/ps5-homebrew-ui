@@ -210,6 +210,8 @@ class FocusGroup
     int first_navigable(int scope, bool any_scope) const;
     int best_from(const gfx::Rect &from, Direction direction, int skip) const;
     int resolve(Direction direction, bool wrap) const;
+    int resolve_from(int id, Direction direction, bool wrap) const;
+    void trace_focus(gfx::DrawList &list) const;
     int remembered(int scope) const;
     void remember(const FocusItem &item);
     void focus_on(int id, bool snap);

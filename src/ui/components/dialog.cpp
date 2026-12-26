@@ -291,6 +291,8 @@ void Dialog::draw(Canvas &canvas) const
 {
     if (!visible())
         return;
+    if (canvas.list.trace && is_open())
+        canvas.list.trace->owner(content_.title, true);
     const Theme &theme = style.theme;
     gfx::DrawList &list = canvas.list;
     const float fade = tween::clamp01(fade_.value);

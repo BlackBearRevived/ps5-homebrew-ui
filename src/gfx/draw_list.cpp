@@ -44,6 +44,7 @@ void set4(float *out, float a, float b, float c, float d)
 
 void DrawList::clear()
 {
+    trace = nullptr;
     instances_.clear();
     effects_.resize(1);
     effect_stack_.clear();
@@ -358,6 +359,22 @@ float DrawList::text(const Font &font, std::uint32_t font_texture, std::string_v
 {
     glyph_scratch_.clear();
     const float width = font.layout(text, x, baseline, size, align, glyph_scratch_, tracking);
+    if (trace)
+    {
+        unsigned missing = 0;
+        for (std::size_t at = 0; at < text.size();)
+        {
+            const auto cp = next_codepoint(text, &at);
+            if (cp >= 32 && cp != 0x200d && cp != 0xfe0f && !font.has_glyph(cp))
+                ++missing;
+        }
+        const float left = align == Align::center  ? x - width * 0.5f
+                           : align == Align::right ? x - width
+                                                   : x;
+        trace->text_bounds(
+            apply({left, baseline - size * 0.8f, width, size}),
+            clips_.empty() ? Rect{0, 0, kVirtualWidth, kVirtualHeight} : clips_.back(), missing);
+    }
     // A font handle names a slot the shader samples by itself: such glyphs
     // join the current run. Any other texture is bound per run, as images are.
     // A glyph from a fallback face brings that face's atlas and spread.
@@ -381,6 +398,8 @@ void DrawList::push_clip(const Rect &r)
 {
     const Rect transformed = apply(r);
     clips_.push_back(clips_.empty() ? transformed : intersect(clips_.back(), transformed));
+    if (trace)
+        trace->clip(clips_.back());
 }
 
 void DrawList::pop_clip()

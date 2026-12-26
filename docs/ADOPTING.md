@@ -12,6 +12,9 @@ photographs the app. [CRAFT.md](CRAFT.md) is independent of this code.
 
 ## 2. Take the kit
 
+Try the [seven standalone application starters](DEVELOPER_TOOLS.md#application-starters)
+with the installed package. They share a desktop host and do not link the showcase.
+
 Install a versioned CMake package when you want to keep the library separate
 from your app. The package exports `hui::ui` and the installed font and audio
 directory through `PS5HomebrewUI_ASSET_DIR`.

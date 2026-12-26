@@ -19,6 +19,10 @@ class PatternPlayer
 {
   public:
     void play(Haptic pattern, float gain = 1);
+    Haptic active() const
+    {
+        return effect_;
+    }
     float tick(float dt);
     void stop()
     {

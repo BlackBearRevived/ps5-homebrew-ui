@@ -9,6 +9,7 @@ and commented; read them when you need exact signatures.
 | Shapes, text, images, clipping, transforms | `gfx/draw_list.hpp` |
 | Procedural backgrounds and post overlays | `gfx/backdrop.hpp` |
 | Frame composition and frosted glass | `gfx/renderer.hpp` |
+| [Screen stacks and visual inspector](DEVELOPER_TOOLS.md) | `ui/navigator.hpp`, `ui/inspector.hpp` |
 | [Rendering effects and motion presets](RENDERING.md) | `gfx/effects.hpp`, `gfx/quality.hpp`, `ui/components/transition.hpp` |
 | [Localization](LOCALIZATION.md) | `core/localization.hpp` |
 | Fonts and text helpers | `ui/fonts.hpp`, `gfx/font.hpp` |

@@ -138,6 +138,8 @@ class Library final : public app::Concept
 
     void enter() override
     {
+        if (context_.preview_theme)
+            restyle();
         artwork_dirty_ = true; // Home shares the cache and selects its own artwork.
         activity_.dismiss();
         activity_visible_ = false;
@@ -425,7 +427,9 @@ class Library final : public app::Concept
     void restyle()
     {
         reduced_ = context_.settings.reduced_motion;
-        theme_ = ui::with_legibility(*ui::find_theme("cinema"), context_.settings);
+        theme_ = ui::with_legibility(context_.preview_theme ? *context_.preview_theme
+                                                            : *ui::find_theme("cinema"),
+                                     context_.settings);
         for (ui::ComponentStyle *style :
              {static_cast<ui::ComponentStyle *>(&shelves_.style),
               static_cast<ui::ComponentStyle *>(&hero_.style),
