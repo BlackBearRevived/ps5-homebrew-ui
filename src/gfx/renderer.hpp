@@ -57,7 +57,11 @@ class Renderer
     void begin();
     void backdrop(const BackdropSpec &spec, float opacity = 1.0f);
     void draw(const DrawList &list);
-    void glass();
+    void glass(int rounds = 2);
+    void glass(Quality quality)
+    {
+        glass(budget(quality).blur_rounds);
+    }
 
     // Draws the queued layers into framebuffer (0 is the display). The
     // virtual size is the coordinate space of the lists.
@@ -86,10 +90,11 @@ class Renderer
         BackdropSpec spec;
         float opacity = 1.0f;
         const DrawList *list = nullptr;
+        int rounds = 2;
     };
 
     void play(const Layer &layer, int width, int height, float virtual_width, float virtual_height);
-    void capture_glass(std::size_t layers, float virtual_width, float virtual_height);
+    void capture_glass(std::size_t layers, float virtual_width, float virtual_height, int rounds);
 
     GlBatch batch_;
     Backdrop backdrop_;

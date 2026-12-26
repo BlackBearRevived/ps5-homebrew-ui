@@ -45,6 +45,9 @@ void set4(float *out, float a, float b, float c, float d)
 void DrawList::clear()
 {
     instances_.clear();
+    effects_.resize(1);
+    effect_stack_.clear();
+    effect_ = 0;
     mesh_.clear();
     runs_.clear();
     clips_.clear();
@@ -58,13 +61,14 @@ Instance &DrawList::append(std::uint32_t texture)
 {
     const bool clipped = !clips_.empty();
     const Rect clip = clipped ? clips_.back() : Rect{};
-    if (runs_.empty() || runs_.back().mesh ||
+    if (runs_.empty() || runs_.back().mesh || runs_.back().effects != effect_ ||
         (runs_.back().texture != texture && texture != 0 && runs_.back().texture != 0) ||
         !same_clip(runs_.back(), clipped, clip))
     {
         Run run;
         run.first = static_cast<std::uint32_t>(instances_.size());
         run.texture = texture;
+        run.effects = effect_;
         run.clipped = clipped;
         run.clip = clip;
         runs_.push_back(run);
@@ -94,11 +98,13 @@ void DrawList::indexed_triangles(std::span<const float> xy, std::span<const std:
         return;
     const bool clipped = !clips_.empty();
     const Rect clip = clipped ? clips_.back() : Rect{};
-    if (runs_.empty() || !runs_.back().mesh || !same_clip(runs_.back(), clipped, clip))
+    if (runs_.empty() || !runs_.back().mesh || runs_.back().effects != effect_ ||
+        !same_clip(runs_.back(), clipped, clip))
     {
         Run run;
         run.first = static_cast<std::uint32_t>(mesh_.size());
         run.mesh = true;
+        run.effects = effect_;
         run.clipped = clipped;
         run.clip = clip;
         runs_.push_back(run);
@@ -273,6 +279,67 @@ void DrawList::image_turned(std::uint32_t texture, const Rect &r, const Rect &uv
 {
     image(texture, r, uv, tint, radius);
     instances_.back().params[1] = static_cast<float>((quarter_turns % 4 + 4) % 4);
+}
+
+void DrawList::push_effect(PlaneEffects state)
+{
+    effect_stack_.push_back(effect_);
+    effect_ = effects_.size();
+    effects_.push_back(state);
+}
+
+void DrawList::pop_effect()
+{
+    if (effect_stack_.empty())
+        return;
+    effect_ = effect_stack_.back();
+    effect_stack_.pop_back();
+}
+
+void DrawList::push_perspective(Rect plane, float yaw, float pitch, float distance)
+{
+    const Rect t = apply(plane);
+    auto state = effects_[effect_];
+    state.cx = t.cx();
+    state.cy = t.cy();
+    state.yaw = yaw;
+    state.pitch = pitch;
+    state.inverse_distance = 1.0f / std::max(1.0f, distance * transform_.scale);
+    push_effect(state);
+}
+
+void DrawList::push_mask(Rect region, Reveal reveal, float progress)
+{
+    auto state = effects_[effect_];
+    state.mask = apply(region);
+    state.masked = true;
+    state.reveal = reveal;
+    state.progress = std::clamp(progress, 0.0f, 1.0f);
+    push_effect(state);
+}
+
+void DrawList::material(Rect r, float radius, Color tint, Material surface, float time)
+{
+    rounded_rect(r, radius, tint);
+    if (!budget(quality).materials)
+        return;
+    auto &i = instances_.back();
+    i.params[3] = static_cast<float>(Shape::material);
+    i.extra[0] = static_cast<float>(surface);
+    i.extra[1] = time;
+}
+
+void DrawList::displace(std::uint32_t texture, Rect r, Rect uv, Displacement effect, float time,
+                        float strength, float radius, Color tint)
+{
+    image(texture, r, uv, tint, radius);
+    if (!budget(quality).displacement || strength == 0)
+        return;
+    auto &i = instances_.back();
+    i.params[3] = static_cast<float>(Shape::displacement);
+    i.border_color[0] = static_cast<float>(effect);
+    i.border_color[1] = time;
+    i.border_color[2] = std::clamp(strength, -0.25f, 0.25f);
 }
 
 void DrawList::image(std::uint32_t texture, const Rect &r, const Rect &uv, Color tint, float radius)

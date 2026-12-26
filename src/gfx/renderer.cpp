@@ -6,6 +6,8 @@
 
 #include "gfx/gl_program.hpp"
 
+#include <algorithm>
+
 namespace hui::gfx
 {
 
@@ -102,10 +104,11 @@ void Renderer::draw(const DrawList &list)
     layers_.push_back(layer);
 }
 
-void Renderer::glass()
+void Renderer::glass(int rounds)
 {
     Layer layer;
     layer.kind = Kind::glass;
+    layer.rounds = std::clamp(rounds, 0, 2);
     layers_.push_back(layer);
 }
 
@@ -125,11 +128,15 @@ void Renderer::play(const Layer &layer, int width, int height, float virtual_wid
     }
 }
 
-void Renderer::capture_glass(std::size_t layers, float virtual_width, float virtual_height)
+void Renderer::capture_glass(std::size_t layers, float virtual_width, float virtual_height,
+                             int rounds)
 {
     glass_a_.bind();
+    glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    if (!rounds)
+        return; // Opaque neutral base, no replay or blur passes.
     for (std::size_t i = 0; i < layers; ++i)
         play(layers_[i], kGlassWidth, kGlassHeight, virtual_width, virtual_height);
 
@@ -140,8 +147,9 @@ void Renderer::capture_glass(std::size_t layers, float virtual_width, float virt
     glUniform1i(0, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(blur_vao_);
-    for (float step : {1.0f, 2.2f})
+    for (int i = 0; i < rounds; ++i)
     {
+        const float step = rounds == 1 || i == 1 ? 2.2f : 1.0f;
         glass_b_.bind();
         glBindTexture(GL_TEXTURE_2D, glass_a_.texture());
         glUniform2f(1, step / static_cast<float>(kGlassWidth), 0.0f);
@@ -167,7 +175,7 @@ void Renderer::present(GLuint framebuffer, int width, int height, float virtual_
         const Layer &layer = layers_[i];
         if (layer.kind == Kind::glass)
         {
-            capture_glass(i, virtual_width, virtual_height);
+            capture_glass(i, virtual_width, virtual_height, layer.rounds);
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             glViewport(0, 0, width, height);
             continue;

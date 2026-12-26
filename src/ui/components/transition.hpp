@@ -37,6 +37,8 @@
 
 #include "ui/components/component.hpp"
 
+#include <array>
+
 namespace hui::ui
 {
 
@@ -56,8 +58,42 @@ enum class TransitionPhase : std::uint8_t
     outgoing,
 };
 
+enum class MotionPreset : std::uint8_t
+{
+    quick,
+    standard,
+    cinematic,
+    reduced
+};
+struct MotionTiming
+{
+    float seconds, distance, scale, omega;
+};
+constexpr MotionTiming motion_timing(MotionPreset preset)
+{
+    switch (preset)
+    {
+    case MotionPreset::quick:
+        return {0.18f, 24, 0.97f, 26};
+    case MotionPreset::cinematic:
+        return {0.48f, 72, 0.88f, 10};
+    case MotionPreset::reduced:
+        return {0.15f, 0, 1, 34};
+    default:
+        return {0.30f, 40, 0.92f, 16};
+    }
+}
+
 struct TransitionStyle : ComponentStyle
 {
+    void apply(MotionPreset preset, bool reduce = false)
+    {
+        reduced_motion = reduce || preset == MotionPreset::reduced;
+        const auto timing = motion_timing(reduced_motion ? MotionPreset::reduced : preset);
+        duration = timing.seconds;
+        distance = timing.distance;
+        scale = timing.scale;
+    }
     float duration = 0.0f;    // seconds; 0: from the theme's speed (about 0.3 at omega 16)
     float distance = 40.0f;   // how far a slide or a push travels
     float scale = 0.92f;      // the size a scaled region starts from (and leaves to)
@@ -156,6 +192,59 @@ class SharedElementTransition
     gfx::Rect destination_{};
     tween::Spring amount_{};
     bool expanded_ = false;
+};
+
+// A single reversible clock drives all layout pairs. When motion is reduced
+// draw the two fixed layouts with opacity 1-progress() and progress().
+template <std::size_t N> class SharedElementGroup
+{
+  public:
+    struct Pair
+    {
+        gfx::Rect source, destination;
+    };
+    std::array<Pair, N> elements{};
+    MotionPreset preset = MotionPreset::standard;
+    void set_expanded(bool expanded)
+    {
+        amount_.target = expanded ? 1.f : 0.f;
+    }
+    bool expanded() const
+    {
+        return amount_.target == 1;
+    }
+    void reset(bool expanded = false)
+    {
+        amount_.snap(expanded ? 1.f : 0.f);
+    }
+    void update(float dt, bool reduced = false)
+    {
+        reduced_ = reduced || preset == MotionPreset::reduced;
+        amount_.update(dt, motion_timing(reduced_ ? MotionPreset::reduced : preset).omega);
+    }
+    float progress() const
+    {
+        return tween::clamp01(amount_.value);
+    }
+    bool running() const
+    {
+        return !amount_.settled();
+    }
+    gfx::Rect bounds(std::size_t index) const
+    {
+        if (index >= N)
+            return {};
+        const auto &[a, b] = elements[index];
+        const float t = progress();
+        if (reduced_)
+            return expanded() ? b : a;
+        return {tween::lerp(a.x, b.x, t), tween::lerp(a.y, b.y, t), tween::lerp(a.w, b.w, t),
+                tween::lerp(a.h, b.h, t)};
+    }
+
+  private:
+    tween::Spring amount_{};
+    bool reduced_ = false;
 };
 
 } // namespace hui::ui

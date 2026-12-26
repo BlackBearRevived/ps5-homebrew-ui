@@ -44,7 +44,7 @@ void Shell::compose(gfx::Renderer &renderer)
         renderer.draw(old.overlay);
         renderer.draw(now.scene);
         if (now.glass)
-            renderer.glass();
+            renderer.glass(now.blur_rounds);
         renderer.draw(now.overlay);
         renderer.backdrop(old.post, 1.0f - t);
         renderer.backdrop(now.post, t);
@@ -57,7 +57,7 @@ void Shell::compose(gfx::Renderer &renderer)
         renderer.backdrop(now.backdrop);
         renderer.draw(now.scene);
         if (now.glass)
-            renderer.glass();
+            renderer.glass(now.blur_rounds);
         renderer.draw(now.overlay);
         renderer.backdrop(now.post);
     }
