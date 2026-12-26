@@ -17,6 +17,10 @@ else()
     set(hui_gl OpenGL::GL)
 endif()
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/deps.py" fetch harfbuzz stb
+    COMMAND_ERROR_IS_FATAL ANY)
+
 file(GLOB hui_sources CONFIGURE_DEPENDS
     src/audio/*.cpp src/core/*.cpp src/gfx/*.cpp src/ui/*.cpp src/ui/components/*.cpp)
 add_library(hui_ui STATIC ${hui_sources}
@@ -41,6 +45,8 @@ install(DIRECTORY src/audio src/core src/gfx src/ui DESTINATION ${CMAKE_INSTALL_
 install(FILES src/platform/ps5/system.hpp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/platform/ps5)
 install(DIRECTORY assets/fonts assets/audio DESTINATION ${CMAKE_INSTALL_DATADIR}/ps5-homebrew-ui)
 install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DATADIR}/ps5-homebrew-ui)
+install(FILES .deps/native/harfbuzz/COPYING
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/ps5-homebrew-ui/licenses RENAME harfbuzz.txt)
 install(FILES src/third_party/stb/LICENSE
     DESTINATION ${CMAKE_INSTALL_DATADIR}/ps5-homebrew-ui/licenses RENAME stb.txt)
 install(FILES src/third_party/utf8proc/LICENSE.md

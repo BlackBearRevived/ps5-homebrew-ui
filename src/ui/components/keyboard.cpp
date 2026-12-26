@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/keyboard.hpp"
 
 #include "core/text_edit.hpp"
@@ -174,10 +175,13 @@ void draw_icon(gfx::DrawList &list, KeyKind kind, float cx, float cy, float s, C
 KeyboardLayout &KeyboardLayout::add_row(std::string_view characters)
 {
     std::vector<KeyboardKey> row;
-    for (char c : characters)
+    while (!characters.empty())
     {
         KeyboardKey key;
-        key.text = std::string(1, c);
+        const auto n = text_edit::first_grapheme_bytes(characters);
+        key.text = characters.substr(0, n);
+        characters.remove_prefix(n);
+        const char c = n == 1 ? key.text[0] : 0;
         if (c >= 'a' && c <= 'z')
             key.shifted = std::string(1, static_cast<char>(c - 'a' + 'A'));
         row.push_back(std::move(key));
@@ -245,11 +249,60 @@ KeyboardLayout KeyboardLayout::email()
 
 Keyboard::Keyboard()
 {
-    set_layouts({KeyboardLayout::letters(), KeyboardLayout::symbols()});
+    use_locale();
+}
+void Keyboard::use_locale()
+{
+    language_ = i18n::current().language();
+    const auto base = i18n::current().base();
+    std::vector<KeyboardLayout> pages;
+    auto add = [&](const char *name, std::initializer_list<const char *> rows)
+    {
+        KeyboardLayout page;
+        page.name = name;
+        page.columns = 10;
+        for (auto row : rows)
+            page.add_row(row);
+        page.add_row(KeyboardLayout::symbols().rows.back());
+        pages.push_back(std::move(page));
+    };
+    if (base == "ar")
+        add("ع", {"ضصثقفغعهخح", "جدشسيبلاتن", "مكطئءؤرلىة", "وزظذآأإ،.؟"});
+    if (base == "ja")
+    {
+        add("あ", {"あいうえおかきくけこ", "さしすせそたちつてと", "なにぬねのはひふへほ",
+                   "まみむめもやゆよわを", "らりるれろんっゃゅょ"});
+        add("が", {"がぎぐげござじずぜぞ", "だぢづでどばびぶべぼ", "ぱぴぷぺぽぁぃぅぇぉ",
+                   "アイウエオゲームー。"});
+    }
+    if (base == "ko")
+        add("한", {"가나다라마바사아자차", "카타파하한글게임검색", "새파일설정저장음악동",
+                   "영상목록다운로드시작"});
+    if (base == "zh")
+    {
+        if (language_.starts_with("zh-hant") || language_ == "zh-tw" || language_ == "zh-hk")
+            add("中", {"的一是不了在人有我他", "這個來中大為上國年時", "遊戲應用程式設定檔案",
+                       "搜尋下載音樂影片收藏"});
+        else
+            add("中", {"的一是不了在人有我他", "这个来中大为上国年时", "游戏应用程序设置文件",
+                       "搜索下载音乐视频收藏"});
+    }
+    pages.push_back(KeyboardLayout::letters());
+    if (base == "fr")
+        add("é", {"éèêëàâçîïô", "ùûüÿœæÉÈÀÇ"});
+    if (base == "es")
+        add("ñ", {"áéíóúüñ¿¡ç", "ÁÉÍÓÚÜÑ.,?"});
+    if (base == "pt")
+        add("ã", {"áàâãéêíóôõ", "úüçÁÃÉÍÓÚÇ"});
+    pages.push_back(KeyboardLayout::symbols());
+    layout_ = 0;
+    set_layouts(std::move(pages));
+    automatic_ = true;
 }
 
 void Keyboard::set_layouts(std::vector<KeyboardLayout> layouts)
 {
+    automatic_ = false;
     layouts_ = std::move(layouts);
     for (KeyboardLayout &layout : layouts_)
     {
@@ -884,6 +937,8 @@ Event Keyboard::handle(const InputFrame &input, Feedback &feedback)
 
 void Keyboard::update(float dt)
 {
+    if (automatic_ && language_ != i18n::current().language())
+        use_locale();
     frame_time_ = dt;
     age_ += dt;
     layout_age_ += dt;
@@ -962,7 +1017,7 @@ void Keyboard::draw_cap(Canvas &canvas, Painter &paint, const KeyboardKey &key, 
     {
     case KeyKind::space:
         bound = style.bindings.space;
-        word = style.space_label;
+        word = style.space_label == "Space" ? i18n::tr("Space") : style.space_label;
         break;
     case KeyKind::shift:
         bound = style.bindings.shift;
@@ -972,7 +1027,7 @@ void Keyboard::draw_cap(Canvas &canvas, Painter &paint, const KeyboardKey &key, 
         break;
     case KeyKind::done:
         bound = style.bindings.done;
-        word = style.done_label;
+        word = style.done_label == "Done" ? i18n::tr("Done") : style.done_label;
         break;
     default:
         bound = style.bindings.layout;

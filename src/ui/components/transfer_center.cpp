@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/transfer_center.hpp"
 
 #include <algorithm>
@@ -14,7 +15,7 @@ namespace
 
 struct StatusText
 {
-    const char *label;
+    std::string label;
     StatusKind icon;
 };
 
@@ -23,15 +24,15 @@ StatusText describe(TransferState state)
     switch (state)
     {
     case TransferState::active:
-        return {"In progress", StatusKind::info};
+        return {i18n::tr("In progress"), StatusKind::info};
     case TransferState::paused:
-        return {"Paused", StatusKind::warning};
+        return {i18n::tr("Paused"), StatusKind::warning};
     case TransferState::failed:
-        return {"Failed", StatusKind::danger};
+        return {i18n::tr("Failed"), StatusKind::danger};
     case TransferState::completed:
-        return {"Complete", StatusKind::success};
+        return {i18n::tr("Complete"), StatusKind::success};
     default:
-        return {"Queued", StatusKind::question};
+        return {i18n::tr("Queued"), StatusKind::question};
     }
 }
 
@@ -55,10 +56,12 @@ TransferCenter::TransferCenter()
 void TransferCenter::set_bounds(gfx::Rect bounds)
 {
     bounds_ = bounds;
+    rtl_ = i18n::current().rtl();
     const float width = bounds.w * 0.54f;
-    queue_.set_bounds({bounds.x, bounds.y + 96.0f, width, bounds.h - 96.0f});
-    details_ = {bounds.x + width + 32.0f, bounds.y + 96.0f, bounds.w - width - 32.0f,
-                bounds.h - 96.0f};
+    queue_.set_bounds(
+        {rtl_ ? bounds.x + bounds.w - width : bounds.x, bounds.y + 96.0f, width, bounds.h - 96.0f});
+    details_ = {rtl_ ? bounds.x : bounds.x + width + 32.0f, bounds.y + 96.0f,
+                bounds.w - width - 32.0f, bounds.h - 96.0f};
     progress_.set_bounds({details_.x + 30.0f, details_.y + 146.0f, details_.w - 60.0f, 24.0f});
     history_.set_bounds({bounds.x, bounds.y + 96.0f, bounds.w, bounds.h - 96.0f});
     confirm_.set_bounds(bounds);
@@ -89,7 +92,7 @@ void TransferCenter::set_jobs(std::vector<TransferJob> jobs)
 void TransferCenter::record(const TransferJob &job)
 {
     Notification notification;
-    notification.source = "Transfers";
+    notification.source = i18n::tr("Transfers");
     notification.title = job.title;
     notification.kind = describe(job.state).icon;
     notification.body = job.detail.empty() ? describe(job.state).label : job.detail;
@@ -139,11 +142,12 @@ Event TransferCenter::handle(const InputFrame &input, Feedback &feedback)
     if (job && input.is_pressed(Action::north) && can_cancel(job->state))
     {
         pending_cancel_ = job->id;
-        confirm_.open({StatusKind::warning,
-                       "Cancel transfer?",
-                       job->title,
-                       {{"Keep"}, {"Cancel transfer", ButtonKind::primary, true}}},
-                      feedback);
+        confirm_.open(
+            {StatusKind::warning,
+             i18n::tr("Cancel transfer?"),
+             job->title,
+             {{i18n::tr("Keep")}, {i18n::tr("Cancel transfer"), ButtonKind::primary, true}}},
+            feedback);
         return Event::none;
     }
     const Event event = queue_.handle(input, feedback);
@@ -169,6 +173,8 @@ void TransferCenter::update(float dt)
     static_cast<ComponentStyle &>(progress_.style) = style;
     if (const TransferJob *job = selected())
         progress_.set_value(job->state == TransferState::completed ? 1.0f : job->progress);
+    if (rtl_ != i18n::current().rtl())
+        set_bounds(bounds_);
     queue_.update(dt);
     confirm_.update(dt);
     history_.update(dt);
@@ -184,19 +190,24 @@ void TransferCenter::draw_row(Canvas &canvas, const gfx::Rect &rect, int index) 
     const bool wide = rect.w >= 760.0f;
     const float title_size = (wide ? 30.0f : 26.0f) * style.theme.text_scale;
     const float status_size = (wide ? 26.0f : 22.0f) * style.theme.text_scale;
-    const float available = rect.w - 110.0f - paint.label_width(status.label, status_size);
-    draw_status_icon(canvas, theme, status.icon, rect.x + 30.0f, rect.cy(), wide ? 32.0f : 25.0f);
-    paint.body(fit_body(paint, job.title, title_size, available), rect.x + 62.0f,
-               rect.cy() + title_size * 0.32f, title_size, theme.text);
-    paint.label(status.label, rect.x + rect.w - 24.0f, rect.cy() + status_size * 0.32f, status_size,
-                theme.text_muted, gfx::Align::right);
+    const auto label = fit_label(paint, status.label, status_size, rect.w * 0.45f);
+    const float available = std::max(0.f, rect.w - 110.0f - paint.label_width(label, status_size));
+    auto edge = [&](float inset) { return rect.x + (rtl_ ? rect.w - inset : inset); };
+    const auto start = rtl_ ? gfx::Align::right : gfx::Align::left;
+    draw_status_icon(canvas, theme, status.icon, edge(30), rect.cy(), wide ? 32.0f : 25.0f);
+    paint.body(fit_body(paint, job.title, title_size, available), edge(62),
+               rect.cy() + title_size * 0.32f, title_size, theme.text, start);
+    paint.label(label, edge(rect.w - 24), rect.cy() + status_size * 0.32f, status_size,
+                theme.text_muted, rtl_ ? gfx::Align::left : gfx::Align::right);
     if (wide && job.state == TransferState::active)
     {
-        const gfx::Rect track{rect.x + 62, rect.y + rect.h - 9, available, 4};
+        const gfx::Rect track{edge(62) - (rtl_ ? available : 0), rect.y + rect.h - 9, available, 4};
         canvas.list.rounded_rect(track, 2, theme.surface_high);
         const float filled = track.w * tween::clamp01(job.progress);
         if (filled > 0)
-            canvas.list.rounded_rect({track.x, track.y, filled, track.h}, 2, theme.accent);
+            canvas.list.rounded_rect(
+                {rtl_ ? track.x + track.w - filled : track.x, track.y, filled, track.h}, 2,
+                theme.accent);
     }
 }
 
@@ -204,8 +215,9 @@ void TransferCenter::draw(Canvas &canvas) const
 {
     const Theme &theme = style.theme;
     Painter paint(canvas.list, canvas.fonts, theme);
-    paint.heading(show_history_ ? "Transfer history" : "Transfers", bounds_.x, bounds_.y + 64.0f,
-                  52.0f, theme.text);
+    const auto start = rtl_ ? gfx::Align::right : gfx::Align::left;
+    paint.heading(show_history_ ? i18n::tr("Transfer history") : i18n::tr("Transfers"),
+                  bounds_.x + (rtl_ ? bounds_.w : 0), bounds_.y + 64.0f, 52.0f, theme.text, start);
     if (show_history_)
     {
         history_.draw(canvas);
@@ -217,15 +229,17 @@ void TransferCenter::draw(Canvas &canvas) const
     {
         const float left = details_.x + 30.0f;
         const float width = details_.w - 60.0f;
+        const float origin = rtl_ ? left + width : left;
         const auto status = describe(job->state);
-        paint.heading(fit_label(paint, job->title, 34.0f, width), left, details_.y + 68.0f, 34.0f);
-        paint.label(status.label, left, details_.y + 118.0f, 25.0f, theme.text_muted);
+        paint.heading(fit_label(paint, job->title, 34.0f, width), origin, details_.y + 68.0f, 34.0f,
+                      start);
+        paint.label(status.label, origin, details_.y + 118.0f, 25.0f, theme.text_muted, start);
         const bool wide = width >= 620.0f && details_.h >= 550.0f;
         float text_x = left;
         float y = details_.y + 228.0f;
         if (wide)
         {
-            const float cx = left + 103.0f;
+            const float cx = origin + (rtl_ ? -103 : 103);
             const float cy = details_.y + 290.0f;
             const float value = tween::clamp01(progress_.value());
             const auto color = job->state == TransferState::failed      ? theme.danger
@@ -234,8 +248,9 @@ void TransferCenter::draw(Canvas &canvas) const
             canvas.list.ring(cx, cy, 96, 9, theme.surface_high);
             if (value > 0.0f)
                 canvas.list.arc(cx, cy, 96, 9, -1.5708f, 6.28318f * value, color);
-            paint.heading(std::to_string(static_cast<int>(100.0f * value + 0.5f)) + "%", cx,
-                          cy + 15, 43, theme.text, gfx::Align::center);
+            paint.heading(i18n::current().number(static_cast<unsigned>(100.0f * value + 0.5f)) +
+                              "%",
+                          cx, cy + 15, 43, theme.text, gfx::Align::center);
             text_x += 248.0f;
             y = cy - 18.0f;
             canvas.list.line(left, details_.y + 155, left + width, details_.y + 155, 1,
@@ -246,17 +261,18 @@ void TransferCenter::draw(Canvas &canvas) const
         const auto reason = wrap_body(paint, job->detail, 26.0f, width - (text_x - left), 5);
         for (const std::string &line : reason)
         {
-            paint.body(line, text_x, y, 26.0f, theme.text);
+            paint.body(line, rtl_ ? origin - (text_x - left) : text_x, y, 26.0f, theme.text, start);
             y += 36.0f;
         }
         const char *action = job->state == TransferState::active   ? "Confirm to pause"
                              : job->state == TransferState::paused ? "Confirm to resume"
                              : job->state == TransferState::failed ? "Confirm to retry"
                                                                    : "";
-        paint.body(action, left, details_.y + details_.h - 36.0f, 24.0f, theme.text_muted);
+        paint.body(fit_body(paint, i18n::tr(action), 24, width), origin,
+                   details_.y + details_.h - 36.0f, 24.0f, theme.text_muted, start);
     }
     else
-        paint.body("The queue is empty", details_.cx(), details_.cy(), 28.0f, theme.text,
+        paint.body(i18n::tr("The queue is empty"), details_.cx(), details_.cy(), 28.0f, theme.text,
                    gfx::Align::center);
 }
 

@@ -33,6 +33,7 @@ struct Settings
     int hint_size = 1;
     // Last gallery destination. Launch always opens Home.
     int concept_index = 0;
+    std::string language; // Empty follows the system.
     std::string theme_id = "acrylic";
 
     struct Resolution

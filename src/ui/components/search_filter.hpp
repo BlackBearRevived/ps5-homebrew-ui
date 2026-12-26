@@ -59,6 +59,7 @@ class SearchFilterPanel
     void focus(Part part, Feedback *feedback = nullptr);
     void use_filters(const SearchFilters &value);
     void layout();
+    std::uint64_t revision_ = 0;
 
     gfx::Rect bounds_{0, 0, 1920, 1080};
     gfx::Rect panel_{};

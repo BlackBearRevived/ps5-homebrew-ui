@@ -19,7 +19,7 @@ ninja_begin "$build/build.ninja"
 
 # Everything under src/ except the console platform layer and entry point.
 # snapshot_main.cpp includes third_party/stb, placed from deps.json.
-python3 "$root/tools/deps.py" fetch stb >/dev/null
+python3 "$root/tools/deps.py" fetch harfbuzz stb >/dev/null
 sources=("$root/host/snapshot_main.cpp" "$root/host/manifest.cpp" "$root/host/platform_host.cpp")
 while IFS= read -r -d '' source; do
     sources+=("$source")

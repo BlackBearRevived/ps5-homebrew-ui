@@ -25,6 +25,7 @@
 //     "Cancel", and a "Saved" toast appears once per burst of changes, after
 //     the app has written the file.
 
+#include "core/localization.hpp"
 #include "concepts/concepts.hpp"
 
 #include "core/tween.hpp"
@@ -131,6 +132,7 @@ enum class Field : std::uint8_t
     menu,
     resolution,
     overlay,
+    language,
     hint_size,
     swap,
     vibration,
@@ -184,6 +186,8 @@ constexpr Row kDisplayRows[] = {
      "Frame rate, frame time and draw counts in the bottom-left corner.", Kind::toggle,
      Field::overlay},
     {"Hint size", kHintSizeHelp, Kind::stepper, Field::hint_size},
+    {"Language", "Choose a language for translated widgets and keyboards.", Kind::stepper,
+     Field::language},
 };
 constexpr Row kControllerRows[] = {
     {"Swap Cross and Circle", "Circle confirms and Cross goes back, everywhere in the app.",
@@ -213,7 +217,7 @@ constexpr Row kAboutRows[] = {
 constexpr int kAbout = 4;
 constexpr Category kCategories[] = {
     {"Audio", "Balance music, effects and menu sounds.", kAudioRows, 3},
-    {"Display", "Resolution, the performance overlay and the size of the hints.", kDisplayRows, 3},
+    {"Display", "Resolution, the performance overlay and the size of the hints.", kDisplayRows, 4},
     {"Controller", "Button layout, vibration and the light bar.", kControllerRows, 3},
     {"Accessibility", "Make the interface calmer and easier to read.", kAccessRows,
      static_cast<int>(std::size(kAccessRows))},
@@ -353,7 +357,7 @@ class SettingsDesign final : public app::Concept
         rumble_show_.update(dt, 2.5f);
 
         // The description and the hints follow the focus with a cross-fade.
-        if (const char *wanted = footer_text(); wanted != footer_shown_)
+        if (const auto wanted = footer_text(); wanted != footer_shown_)
         {
             footer_previous_ = footer_shown_;
             footer_shown_ = wanted;
@@ -438,6 +442,11 @@ class SettingsDesign final : public app::Concept
             return s.resolution;
         case Field::overlay:
             return s.show_fps ? 1 : 0;
+        case Field::language:
+            for (std::size_t i = 0; i < std::size(i18n::languages); ++i)
+                if (s.language == i18n::languages[i].tag)
+                    return static_cast<int>(i);
+            return 0;
         case Field::hint_size:
             return s.hint_size;
         case Field::swap:
@@ -469,6 +478,8 @@ class SettingsDesign final : public app::Concept
             return 10;
         case Field::resolution:
             return Settings::kResolutionCount - 1;
+        case Field::language:
+            return static_cast<int>(std::size(i18n::languages)) - 1;
         case Field::hint_size:
             return 2;
         default:
@@ -499,6 +510,10 @@ class SettingsDesign final : public app::Concept
             break;
         case Field::hint_size:
             s.hint_size = next;
+            break;
+        case Field::language:
+            s.language = i18n::languages[next].tag;
+            i18n::current().select(s.language);
             break;
         case Field::swap:
             s.swap_confirm = next != 0;
@@ -536,11 +551,13 @@ class SettingsDesign final : public app::Concept
         pending_message_ = message;
     }
 
-    static const char *choice_text(Field field, int index)
+    static std::string choice_text(Field field, int index)
     {
         if (field == Field::resolution)
             return Settings::kResolutions[std::clamp(index, 0, Settings::kResolutionCount - 1)]
                 .label;
+        if (field == Field::language)
+            return index == 0 ? i18n::tr("System") : i18n::languages[index].name;
         return kHintSizes[std::clamp(index, 0, 2)];
     }
 
@@ -574,8 +591,14 @@ class SettingsDesign final : public app::Concept
         return context_.settings.swap_confirm ? ui::Button::cross : ui::Button::circle;
     }
 
-    const char *footer_text() const
+    std::string footer_text() const
     {
+        if (column_ == Column::rows && focused_row().field == Field::language)
+        {
+            const auto &locale = i18n::current();
+            return locale.plural("results", 1234) + "   /   " + locale.date(2026, 12, 25) +
+                   "   /   " + locale.file_size(1572864);
+        }
         return column_ == Column::rail ? kCategories[category_].summary : focused_row().description;
     }
 
@@ -832,6 +855,7 @@ class SettingsDesign final : public app::Concept
         // preference shown on this screen: it survives the reset.
         const int design = context_.settings.concept_index;
         context_.settings = Settings{};
+        i18n::current().select("");
         context_.settings.concept_index = design;
         mark_changed("Defaults restored");
     }
@@ -1085,7 +1109,7 @@ class SettingsDesign final : public app::Concept
         const ui::FontRef &face = focused ? fonts.semibold : fonts.regular;
         const float em = context_.settings.large_text ? 34.0f : 28.0f;
         const float width = r.w - 2.0f * kRowPad - kSliderW - 104.0f;
-        const auto lines = ui::paragraph_lines(face, row.label, em, width, 2);
+        const auto lines = ui::paragraph_lines(face, i18n::tr(row.label), em, width, 2);
         const float line = em * 1.03f;
         const float baseline =
             centred(r.cy(), em) - line * 0.5f * static_cast<float>(lines.lines.size() - 1);
@@ -1184,8 +1208,8 @@ class SettingsDesign final : public app::Concept
     // A value that just changed: the old text leaves against the direction
     // of travel while the new one arrives from where the press pointed.
     void draw_changing(gfx::DrawList &list, const ui::FontRef &font, const Control &state,
-                       const char *before, const char *now, float x, float baseline, float size,
-                       Color color, gfx::Align align) const
+                       std::string_view before, std::string_view now, float x, float baseline,
+                       float size, Color color, gfx::Align align) const
     {
         if (!state.change.running)
         {
@@ -1318,17 +1342,17 @@ class SettingsDesign final : public app::Concept
         char now[24];
         size_text(state.previous, before, sizeof(before));
         size_text(state.seen, now, sizeof(now));
-        draw_changing(list, fonts.mono, state, before, now, card.x + kRowPad, card.y + 118, 40,
-                      kInk, gfx::Align::left);
+        draw_changing(list, fonts.mono, state, before, now, card.x + kRowPad, card.y + 85, 36, kInk,
+                      gfx::Align::left);
         // Honest about when it applies: the running picture is still the one
         // the app started with.
         const bool pending = state.seen != start_resolution_;
-        list.circle(card.x + kRowPad + 6, card.y + 164, 5,
+        list.circle(card.x + kRowPad + 6, card.y + 114, 5,
                     pending ? kAccent : kInk.with_alpha(0.3f));
         ui::text(list, fonts.regular,
                  pending ? "Restart the app to switch to this resolution"
                          : "This is the resolution in use now",
-                 card.x + kRowPad + 24, card.y + 172, 22, kInk.with_alpha(pending ? 0.9f : 0.6f));
+                 card.x + kRowPad + 24, card.y + 122, 22, kInk.with_alpha(pending ? 0.9f : 0.6f));
 
         const float x = card.x + card.w * 0.5f + 40;
         list.rounded_rect({x - 40, card.y + 28, 1.5f, card.h - 56}, 0, kInk.with_alpha(0.08f));
@@ -1336,7 +1360,7 @@ class SettingsDesign final : public app::Concept
                  gfx::Align::left, 3.5f);
         const ui::Hint hints[] = {{confirm_button(), "Select"}, {back_button(), "Back"}};
         ui::HintLayout layout = hint_layout();
-        layout.cy = card.y + 132;
+        layout.cy = card.y + 89;
         ui::draw_hints(list, fonts, ui::GlyphStyle::dark(), hints, 2, x, false, layout);
     }
 
@@ -1718,8 +1742,8 @@ class SettingsDesign final : public app::Concept
     tween::Spring hint_scale_; // 0 small .. 2 large, eased
     ui::Pulse rumble_show_;    // the pad preview's waves when vibration is turned on
 
-    const char *footer_shown_ = "";
-    const char *footer_previous_ = "";
+    std::string footer_shown_;
+    std::string footer_previous_;
     tween::Timer footer_;
     HintMode hints_shown_ = HintMode::rail;
     HintMode hints_previous_ = HintMode::rail;

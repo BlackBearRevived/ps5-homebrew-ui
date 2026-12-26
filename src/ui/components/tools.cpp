@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/tools.hpp"
 #include "ui/components/overlay.hpp"
 #include "core/text_edit.hpp"
@@ -285,9 +286,7 @@ namespace
 {
 std::string amount(std::uint64_t bytes)
 {
-    char out[48];
-    std::snprintf(out, sizeof(out), "%.1f GiB", static_cast<double>(bytes) / 1073741824.);
-    return out;
+    return i18n::current().file_size(bytes);
 }
 } // namespace
 void StorageManager::set_drives(std::vector<Drive> drives)

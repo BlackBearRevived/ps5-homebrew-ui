@@ -15,12 +15,14 @@ another download script.
 | `zlib` | `native` | the host FSELF tool (built from source by `tools/setup-native-dependencies.sh`) |
 | `ps5-opengl` | `opengl` | the OpenGL SDK the showcase app links (`tools/prepare-opengl.sh`) |
 | `pacbrew` | `pacbrew` | only builds that set `PACBREW_PACKAGES` |
-| `stb` | `tools` | the host font baker (`make fonts`) and the PC snapshot renderer (`tools/host-snapshots.sh`) |
+| `stb` | `native`, `test`, `tools` | runtime font rasterization, font baker and snapshot renderer |
+| `harfbuzz` | `native`, `test`, `tools` | shaping and positioning runtime glyphs |
 | `googletest` | `test` | host unit tests only |
 | `ps5-pkgkit` | `release` | the PKG built by `tools/build-pkg.sh` |
 
-The installable CMake library (`hui::ui`) needs none of these: it builds from
-`src/` alone against the system's OpenGL.
+The installable CMake library (`hui::ui`) fetches HarfBuzz and stb at configure
+time. Run `python3 tools/deps.py fetch harfbuzz stb` to cache both before
+working offline. Installed consumers link the compiled library directly.
 
 ### Code kept in the repository
 

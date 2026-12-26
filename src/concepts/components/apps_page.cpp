@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "concepts/components/page.hpp"
 
 #include "ui/components/activity_pill.hpp"
@@ -55,9 +56,6 @@ class AppsPage final : public Page
         detail_.set_bounds(kDetails);
         detail_.artwork_uv = gfx::kCanvasUv;
         detail_.action = "Back to shelf";
-        ui::TagOption second{"Second shelf only"};
-        second.tag = 1;
-        search_.set_options({second}, {"Catalog order", "Title A to Z"});
         transfers_.set_bounds({96, 245, 1728, 668});
         transfers_.set_jobs(jobs_);
         transfers_.on_action = [this](std::uint64_t id, ui::TransferAction action)
@@ -166,6 +164,9 @@ class AppsPage final : public Page
         }
         else if (input.is_pressed(Action::north))
         {
+            ui::TagOption second{i18n::tr("Second shelf only")};
+            second.tag = 1;
+            search_.set_options({second}, {i18n::tr("Catalog order"), i18n::tr("Title A to Z")});
             counted_ = applied_;
             search_.set_result_count(count(make_data(applied_)));
             search_.open(applied_, feedback);

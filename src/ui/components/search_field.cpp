@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/search_field.hpp"
 
 #include "core/text_edit.hpp"
@@ -496,16 +497,20 @@ void SearchField::draw_field(Canvas &canvas, Painter &paint) const
 
     const float room = std::max(right - text_x, 20.0f);
     const float baseline = cy + style.text_size * 0.35f;
-    float end = 0.0f;
+    const bool rtl = i18n::current().rtl();
+    const auto align = rtl ? gfx::Align::right : gfx::Align::left;
+    float end = 0.f;
     if (!text_.empty())
     {
-        end = paint.body(shown(paint, room), text_x, baseline, style.text_size, ink);
+        end = paint.body(shown(paint, room), rtl ? right : text_x, baseline, style.text_size, ink,
+                         align);
     }
     else if (!placeholder_.empty())
     {
         // It steps aside for the caret instead of sitting under it.
         paint.body(fit_body(paint, placeholder_, style.text_size, room - 12.0f),
-                   text_x + 12.0f * focus, baseline, style.text_size, quiet);
+                   rtl ? right - 12 * focus : text_x + 12.0f * focus, baseline, style.text_size,
+                   quiet, align);
     }
     const bool lit = style.caret_period <= 0.0f || style.reduced_motion ||
                      std::fmod(blink_, style.caret_period) < style.caret_period * 0.5f;
@@ -514,9 +519,9 @@ void SearchField::draw_field(Canvas &canvas, Painter &paint) const
         const Color caret =
             line ? theme.primary
                  : (white || theme.style == SurfaceStyle::pixel ? ink : theme.accent);
-        list.rounded_rect(
-            {text_x + end + 3.0f, cy - style.text_size * 0.62f, 2.5f, style.text_size * 1.24f},
-            0.0f, caret);
+        list.rounded_rect({rtl ? right - end - 5 : text_x + end + 3.0f,
+                           cy - style.text_size * 0.62f, 2.5f, style.text_size * 1.24f},
+                          0.0f, caret);
     }
     if (!line && !under)
         focus_frame(canvas, theme, field, radius, ring, true);

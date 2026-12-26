@@ -36,6 +36,8 @@ void Shell::compose(gfx::Renderer &renderer)
                settings_.reduced_motion ? 1.0f : 1.0f - 0.03f * move);
         record(now, *concepts_[current_], in, direction * slide * (1.0f - move),
                settings_.reduced_motion ? 1.0f : 0.97f + 0.03f * move);
+        if (fonts_.regular.font)
+            renderer.batch().sync_font_texture(fonts_.regular.texture, *fonts_.regular.font);
         renderer.backdrop(old.backdrop);
         renderer.backdrop(now.backdrop, tween::smoothstep(t));
         renderer.draw(old.scene);
@@ -50,6 +52,8 @@ void Shell::compose(gfx::Renderer &renderer)
     else
     {
         record(now, *concepts_[current_], 1.0f, 0.0f, 1.0f);
+        if (fonts_.regular.font)
+            renderer.batch().sync_font_texture(fonts_.regular.texture, *fonts_.regular.font);
         renderer.backdrop(now.backdrop);
         renderer.draw(now.scene);
         if (now.glass)
@@ -62,6 +66,8 @@ void Shell::compose(gfx::Renderer &renderer)
     draw_chrome();
     if (info_show_.value > 0.01f)
         renderer.glass(); // the info panel frosts whatever the design drew
+    if (fonts_.regular.font)
+        renderer.batch().sync_font_texture(fonts_.regular.texture, *fonts_.regular.font);
     renderer.draw(chrome_);
 }
 

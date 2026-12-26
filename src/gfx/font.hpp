@@ -7,6 +7,7 @@
 #include "gfx/font_format.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +34,16 @@ enum class Align : std::uint8_t
 class Font
 {
   public:
+    Font();
+    ~Font();
+    Font(const Font &);
+    Font &operator=(const Font &);
+    void discover_system_fonts(std::string_view language);
+    Font(Font &&) noexcept;
+    Font &operator=(Font &&) noexcept;
+    // Configure trusted fonts before creating the texture. Reconfigure between frames.
+    void use_system_fonts(std::vector<std::string> files, std::string_view language);
+    bool take_changed_rows(int *first, int *last) const;
     // Parses a .huifont blob; returns false (and keeps an error) if invalid.
     bool load(std::string_view data);
     const std::string &error() const
@@ -94,7 +105,7 @@ class Font
     }
     std::uint16_t atlas_height() const
     {
-        return header_.atlas_height;
+        return atlas_height_;
     }
     const std::vector<std::uint8_t> &atlas() const
     {
@@ -127,7 +138,13 @@ class Font
     font_format::Header header_{};
     std::vector<font_format::Glyph> glyphs_;
     std::vector<font_format::Kern> kerns_;
-    std::vector<std::uint8_t> atlas_;
+    struct Dynamic;
+    struct Line;
+    const Line *shaped(std::string_view text) const;
+    const Fallback *shared_face(std::string_view text) const;
+    std::unique_ptr<Dynamic> dynamic_;
+    std::uint16_t atlas_height_ = 0;
+    mutable std::vector<std::uint8_t> atlas_;
     std::vector<Fallback> fallbacks_;
     std::string error_;
 };

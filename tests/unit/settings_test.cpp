@@ -8,6 +8,7 @@
 
 #include "concept_fixture.hpp"
 #include "concepts/concepts.hpp"
+#include "core/localization.hpp"
 
 namespace
 {
@@ -45,6 +46,29 @@ class ControlRoom : public hui::testing::ConceptFixture
 
     std::unique_ptr<hui::app::Concept> design_ = hui::concepts::make_settings(context_);
 };
+
+TEST_F(ControlRoom, LanguageChoiceRefreshesExistingLabelsAndCanReturnToSystem)
+{
+    auto &locale = hui::i18n::current();
+    auto original = locale;
+    locale.set_system("ja");
+    locale.select("");
+    go_to_category(1);
+    send(*design_, press(Action::confirm));
+    for (int i = 0; i < 3; ++i)
+        send(*design_, nav(Direction::down));
+    send(*design_, nav(Direction::right));
+    send(*design_, nav(Direction::right));
+    EXPECT_EQ(settings_.language, "es");
+    EXPECT_TRUE(context_.settings_changed);
+    EXPECT_EQ(locale.translate("Apply"), "Aplicar");
+    expect_drawable(*design_);
+    send(*design_, nav(Direction::left));
+    send(*design_, nav(Direction::left));
+    EXPECT_TRUE(settings_.language.empty());
+    EXPECT_EQ(locale.translate("Apply"), "適用");
+    locale = std::move(original);
+}
 
 TEST_F(ControlRoom, RightOnMusicVolumeRaisesItAndTellsTheApp)
 {

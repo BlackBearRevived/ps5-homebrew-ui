@@ -98,7 +98,8 @@ TEST_F(HomeTest, VersionThreeBookmarksFollowTheirDesignAcrossTheReorder)
         Settings saved;
         saved.concept_index = old_index;
         saved.theme_id = "screenprint";
-        auto legacy = encode_settings(saved);
+        // Version 3 ended at the theme terminator, before the language preference.
+        auto legacy = encode_settings(saved).substr(0, 15 + saved.theme_id.size() + 1);
         legacy[0] = 3;
         Settings migrated;
         ASSERT_TRUE(decode_settings(legacy, &migrated));
