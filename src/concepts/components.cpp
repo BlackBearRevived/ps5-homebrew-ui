@@ -95,10 +95,11 @@ class Components final : public app::Concept
     void enter() override
     {
         age_ = 0.0f;
-        if (context_.requested_design == "components")
+        if (!context_.touring && (context_.requested_design == "components" ||
+                                  context_.packs.all().size() > ui::themes().size()))
         {
-            const ui::Theme *selected = ui::find_theme(context_.settings.theme_id);
-            theme_ = selected ? static_cast<int>(selected - ui::themes().data()) : 0;
+            const ui::Theme *selected = context_.packs.find(context_.settings.theme_id);
+            theme_ = selected ? static_cast<int>(selected - context_.themes().data()) : 0;
             next_theme_ = theme_;
             theme_switch_.running = false;
             restyle();
@@ -111,7 +112,7 @@ class Components final : public app::Concept
         age_ += dt;
         clock_ += dt;
         if (reduced_ != context_.settings.reduced_motion ||
-            (theme_style_.text_scale > 1.0f) != context_.settings.large_text ||
+            large_ != context_.settings.large_text ||
             theme_style_.solid_surfaces != context_.settings.reduce_transparency ||
             theme_style_.strong_focus != context_.settings.strong_focus)
             restyle();
@@ -131,7 +132,7 @@ class Components final : public app::Concept
         }
         else if (input.is_pressed(Action::menu) && !theme_switch_.running)
         {
-            next_theme_ = (theme_ + 1) % static_cast<int>(ui::themes().size());
+            next_theme_ = (theme_ + 1) % static_cast<int>(context_.themes().size());
             theme_switch_.start(reduced_ ? 0.16f : kThemeSwitch);
             feedback.play(audio::Cue::tab, 1.12f);
         }
@@ -229,8 +230,9 @@ class Components final : public app::Concept
     void restyle()
     {
         reduced_ = context_.settings.reduced_motion;
-        theme_style_ =
-            ui::with_legibility(ui::themes()[static_cast<std::size_t>(theme_)], context_.settings);
+        large_ = context_.settings.large_text;
+        theme_style_ = ui::with_legibility(context_.themes()[static_cast<std::size_t>(theme_)],
+                                           context_.settings);
         for (const std::unique_ptr<gallery::Page> &entry : pages_)
             entry->restyle(theme_style_, reduced_);
     }
@@ -279,9 +281,10 @@ class Components final : public app::Concept
 
         char text[48];
         std::snprintf(text, sizeof(text), "%02d / %02d", theme_ + 1,
-                      static_cast<int>(ui::themes().size()));
+                      static_cast<int>(context_.themes().size()));
         const float number = paint.label(text, kRight, 172.0f, 22.0f, quiet, gfx::Align::right);
-        paint.label(theme.name, kRight - number - 18.0f, 172.0f, 30.0f, ink, gfx::Align::right);
+        paint.label(ui::fit_label(paint, theme.name, 30, 450), kRight - number - 18.0f, 172.0f,
+                    30.0f, ink, gfx::Align::right);
         paint.body(now.variant(), kRight, 214.0f, 23.0f, quiet, gfx::Align::right);
     }
 
@@ -417,6 +420,7 @@ class Components final : public app::Concept
     int direction_ = 1;
     int theme_ = 0;
     int next_theme_ = 0;
+    bool large_ = false;
     ui::Theme theme_style_{};
     bool reduced_ = false;
     float age_ = 0.0f;

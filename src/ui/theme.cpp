@@ -1120,7 +1120,8 @@ const Theme *find_theme(std::string_view id)
 
 Theme with_legibility(Theme theme, const Settings &settings)
 {
-    theme.text_scale = settings.large_text ? 1.24f : 1.0f;
+    if (settings.large_text)
+        theme.text_scale = std::max(1.24f, theme.text_scale);
     theme.solid_surfaces = settings.reduce_transparency;
     theme.strong_focus = settings.strong_focus;
     if (theme.solid_surfaces)
