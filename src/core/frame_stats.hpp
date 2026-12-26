@@ -33,7 +33,9 @@ struct FrameSample
     std::int64_t compose_us = 0; // subset of render_us
     std::size_t draws = 0;
     std::size_t texture_bytes = 0;
-    bool trigger = false; // set on the triggering sample in each returned window
+    std::int64_t log_submit_us = 0; // subset of maintenance
+    std::int64_t log_write_us = 0;  // completed background writes
+    bool trigger = false;           // set on the triggering sample in each returned window
 
     int format(char *buffer, std::size_t size) const;
 };

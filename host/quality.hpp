@@ -6,9 +6,40 @@
 
 #include "app/shell.hpp"
 #include "gfx/renderer.hpp"
+#include "gfx/artwork_upload.hpp"
+
+#include <algorithm>
+#include <vector>
 
 namespace hui::host
 {
+// Use the showcase backend on a full-size image with a short final strip.
+inline bool verify_artwork(gfx::GlBatch &batch)
+{
+    gfx::ArtworkCache::Pixels pixels{1920, 1080, {}};
+    pixels.rgba.resize(1920 * 1080 * 4);
+    for (std::size_t i = 0; i < pixels.rgba.size(); ++i)
+        pixels.rgba[i] = static_cast<std::uint8_t>((i + i / 7680) % 251);
+    GLuint texture = 0;
+    constexpr int step = gfx::kArtworkStripBytes / (1920 * 4);
+    for (int y = 0; y < pixels.height; y += step)
+    {
+        const auto next =
+            gfx::upload_artwork_rows(batch, pixels, texture, y, std::min(step, pixels.height - y));
+        if (!next)
+        {
+            if (texture)
+                glDeleteTextures(1, &texture);
+            return false;
+        }
+        texture = next;
+    }
+    std::vector<std::uint8_t> actual(pixels.rgba.size());
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, actual.data());
+    glDeleteTextures(1, &texture);
+    return glGetError() == GL_NO_ERROR && actual == pixels.rgba;
+}
+
 inline bool card(gfx::Renderer &renderer, ui::FontRef face, bool locale, gfx::DrawList &list)
 {
     using gfx::Color;
@@ -53,7 +84,7 @@ template <typename Render>
 bool exercise(app::Shell &shell, gfx::Renderer &renderer, GLuint target, int width, int height,
               Render render)
 {
-    if (!shell.preview("components", "acrylic"))
+    if (!verify_artwork(renderer.batch()) || !shell.preview("components", "acrylic"))
         return false;
     constexpr float dt = 1.0f / 60;
     InputFrame idle;

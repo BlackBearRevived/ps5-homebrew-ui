@@ -25,10 +25,11 @@ int FrameSample::format(char *buffer, std::size_t size) const
                          " input=%" PRId64 " ui=%" PRId64 " feedback=%" PRId64 " render=%" PRId64
                          " capture=%" PRId64 " swap=%" PRId64 " upload=%" PRId64 " file=%" PRId64
                          " underruns=%" PRIu64 " audio=%" PRId64 " compose=%" PRId64
-                         " draws=%zu texture_bytes=%zu trigger=%d",
+                         " draws=%zu texture_bytes=%zu trigger=%d log_submit=%" PRId64
+                         " log_write=%" PRId64,
                          number, design, total_us, maintenance_us, input_us, ui_us, feedback_us,
                          render_us, capture_us, swap_us, upload_us, file_us, underruns, audio_us,
-                         compose_us, draws, texture_bytes, trigger);
+                         compose_us, draws, texture_bytes, trigger, log_submit_us, log_write_us);
 }
 
 void HitchTrace::add(const FrameSample &frame)
@@ -43,8 +44,12 @@ void HitchTrace::add(const FrameSample &frame)
             --window.remaining;
         }
     }
-    if (frame.total_us >= threshold_ &&
-        (policy_ == Policy::each || count_ == 0 || frame.total_us > windows_[head_].peak))
+    // Keep raw timings in the histogram and context. Only the synchronous
+    // reporting cost can feed back into the decision to emit another window.
+    const auto cost = frame.total_us - std::clamp(frame.log_submit_us, std::int64_t{0},
+                                                  std::max(frame.maintenance_us, std::int64_t{0}));
+    if (cost >= threshold_ &&
+        (policy_ == Policy::each || count_ == 0 || cost > windows_[head_].peak))
     {
         if (policy_ == Policy::worst)
             count_ = 0;
@@ -55,7 +60,7 @@ void HitchTrace::add(const FrameSample &frame)
             ++dropped_;
         }
         auto &window = windows_[(head_ + count_++) % kCapacity];
-        window.peak = frame.total_us;
+        window.peak = cost;
         std::copy_n(previous_.begin(), history_, window.samples.begin());
         window.count = history_;
         window.samples[window.count++] = frame;

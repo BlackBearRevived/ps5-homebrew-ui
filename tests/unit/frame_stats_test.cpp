@@ -3,10 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "core/frame_stats.hpp"
+#include "core/frame_log.hpp"
 
 #include <gtest/gtest.h>
 
 #include <string>
+#include <atomic>
+#include <thread>
+#include <vector>
+#include <chrono>
 
 namespace
 {
@@ -88,6 +93,76 @@ TEST(HitchTrace, OverloadRetainsNewestWindowsAndCountsDroppedOnes)
         EXPECT_EQ(window[2].number, i + 5);
     }
     EXPECT_TRUE(trace.take(true).empty());
+}
+
+TEST(HitchTrace, ReportingOverheadDoesNotRetriggerButWorkerTimeNeverMasksHitches)
+{
+    hui::HitchTrace trace(hui::HitchTrace::Policy::each);
+    trace.add({.number = 1141, .total_us = 50078, .maintenance_us = 45870, .log_submit_us = 45800});
+    EXPECT_TRUE(trace.take(true).empty());
+    trace.add({.number = 1142,
+               .total_us = 40000,
+               .maintenance_us = 1500,
+               .log_submit_us = 1000,
+               .log_write_us = 46000});
+    const auto window = trace.take(true);
+    ASSERT_EQ(window.size(), 2u);
+    EXPECT_FALSE(window[0].trigger);
+    EXPECT_EQ(window[0].total_us, 50078);
+    EXPECT_TRUE(window[1].trigger);
+    char line[384];
+    window[1].format(line, sizeof(line));
+    EXPECT_NE(std::string(line).find("log_submit=1000 log_write=46000"), std::string::npos);
+}
+
+TEST(FrameLog, SlowSinkDoesNotBlockSubmissionsAndShutdownDrainsWholeReports)
+{
+    using namespace std::chrono_literals;
+    static std::atomic<bool> blocked, release;
+    static std::vector<std::string> lines;
+    lines.clear();
+    blocked = false;
+    release = false;
+    hui::FrameLog log(
+        []() -> std::int64_t
+        {
+            static std::int64_t tick = 0;
+            return tick += 45000;
+        },
+        [](const char *line)
+        {
+            blocked = true;
+            const auto limit = std::chrono::steady_clock::now() + 2s;
+            while (!release && std::chrono::steady_clock::now() < limit)
+                std::this_thread::sleep_for(1ms);
+            lines.emplace_back(line);
+        });
+    ASSERT_TRUE(log.active());
+    hui::FrameLog::Report report;
+    report.append("start %d", 1);
+    report.append("end");
+    ASSERT_TRUE(log.submit(report));
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (!blocked && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(1ms);
+    EXPECT_TRUE(blocked);
+    std::size_t accepted = 1;
+    for (int i = 0; i < 32; ++i)
+        if (log.submit(report))
+            ++accepted;
+    EXPECT_GT(log.dropped(), 0u);
+    EXPECT_EQ(accepted + log.dropped(), 33u);
+    EXPECT_EQ(log.take_write_us(), 0);
+    release = true;
+    log.finish();
+    EXPECT_EQ(log.take_write_us(), 45000 * static_cast<std::int64_t>(accepted));
+    EXPECT_EQ(log.take_write_us(), 0);
+    ASSERT_EQ(lines.size(), accepted * 2);
+    for (std::size_t i = 0; i < lines.size(); i += 2)
+    {
+        EXPECT_EQ(lines[i], "start 1");
+        EXPECT_EQ(lines[i + 1], "end");
+    }
 }
 
 TEST(FrameStats, BucketsMatchPacingEdges)

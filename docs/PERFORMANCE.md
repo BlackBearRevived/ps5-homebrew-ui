@@ -11,10 +11,30 @@ After the first swap, the showcase uses `HitchTrace::Policy::each` to
 record every frame at or above 33,333 µs with up to two frames before and
 after it. Search the console log for `[HUI] hitch window` and find the
 sample marked `trigger=1`. Consecutive slow frames get overlapping windows.
-The fixed queue holds eight windows. To keep logging bounded, the showcase
-prints one complete window every 60 frames and reports how many older
-windows overflow discarded. Normal shutdown drains even partial windows.
+The fixed queue holds eight windows. The showcase submits at most one
+complete window every 60 frames and counts older windows lost to overflow.
+A separate worker writes whole reports to the application and debug logs.
+Its queue holds 12 pending reports. If full, it drops incoming reports and
+counts them in `dropped_reports`. Normal shutdown drains partial windows
+and joins the worker.
 The default library policy still retains the worst hitch per report.
+
+Each 600-frame summary includes diagnostic timing totals in microseconds.
+`log_submit` measures report preparation and submission on the render thread.
+`log_write` measures completed background writes and can overlap many frames.
+Hitch lines carry the corresponding per-frame values. Only the synchronous
+submission portion of maintenance is subtracted for triggering. The histogram,
+maximum, FPS and logged frame times retain the full interval between swaps.
+This avoids generating another report just because the profiler was busy.
+
+The showcase streams large RGBA artwork in whole rows, up to 512 KiB per
+cache pump. A 1920 × 1080 image takes 16 pumps, including allocation on the
+first one. Partial textures count against the cache budget and are hidden
+until complete. The `artwork` summary gives the strip count, slowest strip
+in microseconds and upload failures for each interval. For a hardware check,
+watch the opening image load, switch designs and compare `max_strip_us`
+with the previous single upload of 32,646 µs. Look for repeating triggers
+one frame after a report and check the raw histogram even if no hitch fires.
 
 All timings are CPU wall time
 in microseconds, including any waits. To account for the full interval

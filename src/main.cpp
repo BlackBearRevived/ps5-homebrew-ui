@@ -12,12 +12,14 @@
 #include "audio/mixer.hpp"
 #include "audio/music.hpp"
 #include "core/frame_stats.hpp"
+#include "core/frame_log.hpp"
 #include "core/input.hpp"
 #include "core/save_file.hpp"
 #include "core/settings.hpp"
 #include "core/version.hpp"
 #include "demo/catalog.hpp"
 #include "gfx/canvas.hpp"
+#include "gfx/artwork_upload.hpp"
 #include "gfx/renderer.hpp"
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/display_egl.hpp"
@@ -65,14 +67,14 @@ constexpr double kCollectSeconds = 240.0;
 constexpr int kCaptureWidth = 480;
 constexpr int kCaptureHeight = 270;
 
-void log_heap(std::uint64_t frames)
+void log_heap(hui::FrameLog::Report &report, std::uint64_t frames)
 {
     std::size_t live = 0;
     std::size_t peak = 0;
     std::size_t blocks = 0;
     std::size_t failures = 0;
     hui_heap_stats(&live, &peak, &blocks, &failures);
-    hui::sys::log("[HUI] heap frames=%llu live=%zu peak=%zu blocks=%zu failures=%zu",
+    report.append("[HUI] heap frames=%llu live=%zu peak=%zu blocks=%zu failures=%zu",
                   static_cast<unsigned long long>(frames), live, peak, blocks, failures);
 }
 
@@ -227,16 +229,24 @@ int main()
         sys::log("[HUI] sound rejected %s", error.c_str());
 
     std::int64_t upload_us = 0;
+    std::int64_t max_strip_us = 0;
+    std::size_t strips = 0, upload_failures = 0;
     gfx::ArtworkCache artwork(
-        [&](const gfx::ArtworkCache::Pixels &pixels)
+        [&](const gfx::ArtworkCache::Pixels &pixels, std::uint32_t texture, int first, int rows)
         {
             const auto start = sys::monotonic_us();
-            const auto texture =
-                renderer.batch().create_texture(pixels.width, pixels.height, pixels.rgba.data());
-            upload_us += sys::monotonic_us() - start;
+            texture = gfx::upload_artwork_rows(renderer.batch(), pixels, texture, first, rows);
+            const auto elapsed = sys::monotonic_us() - start;
+            upload_us += elapsed;
+            if (elapsed > max_strip_us)
+                max_strip_us = elapsed;
+            ++strips;
+            if (!texture)
+                ++upload_failures;
             return texture;
         },
-        [](std::uint32_t handle) { glDeleteTextures(1, &handle); }, {.max_dimension = 1920});
+        [](std::uint32_t handle) { glDeleteTextures(1, &handle); }, gfx::kArtworkStripBytes,
+        {.max_dimension = 1920});
     for (auto *face : {&semibold, &display_font, &mono, &pixel, &hand, &serif})
         face->add_fallback(&regular, fonts.regular.texture);
     app::Shell shell(fonts, catalog, kDataRoot, renderer.glass_texture(), &artwork,
@@ -285,6 +295,11 @@ int main()
     poll_request();
     double collect_wait = -1.0; // seconds a finished tour has waited to be collected
 
+    auto diagnostics = std::make_unique<FrameLog>(sys::monotonic_us,
+                                                  [](const char *line) { sys::log("%s", line); });
+    if (!diagnostics->active())
+        sys::log("[HUI] diagnostic worker unavailable");
+    std::int64_t submit_us = 0, submit_total = 0, write_total = 0;
     std::int64_t previous = sys::monotonic_us();
     std::uint64_t frames = 0;
     FrameStats stats;
@@ -293,24 +308,27 @@ int main()
     std::size_t reported_drops = 0;
     const auto log_hitches = [&](bool flush)
     {
-        if (hitches.dropped() != reported_drops)
-        {
-            sys::log("[HUI] hitch windows dropped=%zu", hitches.dropped() - reported_drops);
-            reported_drops = hitches.dropped();
-        }
         do
         {
             const auto window = hitches.take(flush);
             if (window.empty())
                 break;
-            sys::log("[HUI] hitch window first=%llu count=%zu",
-                     static_cast<unsigned long long>(window.front().number), window.size());
+            const auto start = sys::monotonic_us();
+            FrameLog::Report report;
+            if (hitches.dropped() != reported_drops)
+                report.append("[HUI] hitch windows dropped=%zu",
+                              hitches.dropped() - reported_drops);
+            report.append("[HUI] hitch window first=%llu count=%zu",
+                          static_cast<unsigned long long>(window.front().number), window.size());
             for (const auto &sample : window)
             {
                 char line[512];
                 sample.format(line, sizeof(line));
-                sys::log("[HUI] %s", line);
+                report.append("[HUI] %s", line);
             }
+            if (diagnostics->submit(report))
+                reported_drops = hitches.dropped();
+            submit_us += sys::monotonic_us() - start;
         } while (flush);
     };
     // The FPS readout averages over half a second so the number is readable.
@@ -461,18 +479,25 @@ int main()
         const std::int64_t presented = sys::monotonic_us();
         const auto mix_us = audio_out.take_mix_us();
         const auto file_us = save::take_io_us();
+        const auto write_us = diagnostics->take_write_us();
+        write_total += write_us;
+        submit_total += submit_us;
         upload_us += renderer.batch().take_font_upload_us();
         const float frame_ms = static_cast<float>(presented - previous) / 1000.0f;
         app::Telemetry &telemetry = shell.telemetry();
         telemetry.artwork_peak_bytes = artwork.peak_bytes();
         if (frames == 1)
         {
-            sys::log("[HUI] first-swap ok shapes=%zu draws=%zu", renderer.last_instances(),
-                     renderer.last_draw_calls());
             telemetry.first_present_ms = static_cast<float>(presented - launch_started) / 1000.0f;
             const bool hidden = sys::hide_splash_screen();
-            sys::log("[HUI] ready splash_hidden=%d", hidden ? 1 : 0);
-            log_heap(frames);
+            const auto ready_log = sys::monotonic_us();
+            FrameLog::Report report;
+            report.append("[HUI] first-swap ok shapes=%zu draws=%zu", renderer.last_instances(),
+                          renderer.last_draw_calls());
+            report.append("[HUI] ready splash_hidden=%d", hidden ? 1 : 0);
+            log_heap(report, frames);
+            diagnostics->submit(report);
+            submit_us += sys::monotonic_us() - ready_log;
         }
         else
         {
@@ -493,7 +518,10 @@ int main()
                          .audio_us = mix_us,
                          .compose_us = composed - feedback_done,
                          .draws = renderer.last_draw_calls(),
-                         .texture_bytes = artwork.bytes()});
+                         .texture_bytes = artwork.bytes(),
+                         .log_submit_us = submit_us,
+                         .log_write_us = write_us});
+            submit_us = 0;
             telemetry.push(frame_ms);
             if (tour)
                 tour->record_frame(frame_ms, renderer.last_draw_calls(), renderer.last_instances());
@@ -536,6 +564,7 @@ int main()
             if (quit_requested || collect_wait > kCollectSeconds)
             {
                 log_hitches(true);
+                diagnostics->finish();
                 sys::log("[HUI] closing: %s",
                          quit_requested ? "quit requested" : "tour evidence window over");
                 for (auto &guest : guests)
@@ -546,18 +575,30 @@ int main()
         }
         if (stats.count() == 600)
         {
+            const auto start = sys::monotonic_us();
+            FrameLog::Report report;
             char summary[160];
             stats.format(summary, sizeof(summary));
-            sys::log("[HUI] %s draws=%zu shapes=%zu", summary, renderer.last_draw_calls(),
-                     renderer.last_instances());
-            sys::log("[HUI] audio grains=%llu errors=%llu voices=%d music=%s underruns=%llu",
-                     static_cast<unsigned long long>(audio_out.grains()),
-                     static_cast<unsigned long long>(audio_out.errors()), mixer.active_voices(),
-                     music.current().c_str(),
-                     static_cast<unsigned long long>(mixer.stream_underruns()));
+            report.append("[HUI] %s draws=%zu shapes=%zu", summary, renderer.last_draw_calls(),
+                          renderer.last_instances());
+            report.append("[HUI] audio grains=%llu errors=%llu voices=%d music=%s underruns=%llu",
+                          static_cast<unsigned long long>(audio_out.grains()),
+                          static_cast<unsigned long long>(audio_out.errors()),
+                          mixer.active_voices(), music.current().c_str(),
+                          static_cast<unsigned long long>(mixer.stream_underruns()));
             stats.reset();
             if (frames % 3600 < 600)
-                log_heap(frames);
+                log_heap(report, frames);
+            report.append("[HUI] diagnostics log_submit=%lld log_write=%lld dropped_reports=%zu",
+                          static_cast<long long>(submit_total), static_cast<long long>(write_total),
+                          diagnostics->dropped());
+            submit_total = write_total = 0;
+            report.append("[HUI] artwork strips=%zu max_strip_us=%lld failures=%zu", strips,
+                          static_cast<long long>(max_strip_us), upload_failures);
+            strips = upload_failures = 0;
+            max_strip_us = 0;
+            diagnostics->submit(report);
+            submit_us += sys::monotonic_us() - start;
         }
     }
 }

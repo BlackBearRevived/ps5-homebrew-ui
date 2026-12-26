@@ -177,6 +177,61 @@ TEST_F(RoadmapComponents, SearchFilterEditsStayInTheDraftUntilApply)
     EXPECT_EQ(filter.draft().sort, 1);
 }
 
+TEST(ArtworkCache, StreamsWholeRowsAndDiscardsPartialTextures)
+{
+    using namespace std::chrono_literals;
+    std::vector<int> rows;
+    std::vector<std::uint32_t> released;
+    bool fail = false;
+    gfx::ArtworkCache cache(
+        [&](const gfx::ArtworkCache::Pixels &, std::uint32_t handle, int first, int count)
+        {
+            EXPECT_EQ(handle, first == 0 ? 0u : 17u);
+            rows.push_back(count);
+            return fail ? 0u : 17u;
+        },
+        [&](std::uint32_t handle) { released.push_back(handle); }, 17, {40, 8, 16},
+        [](const std::string &, int)
+        { return gfx::ArtworkCache::Pixels{2, 5, std::vector<std::uint8_t>(40)}; });
+    const auto start = [&](const char *path)
+    {
+        rows.clear();
+        const gfx::ArtworkRequest request{1, path};
+        cache.select({&request, 1});
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (rows.empty() && std::chrono::steady_clock::now() < deadline)
+        {
+            cache.pump(8);
+            std::this_thread::sleep_for(1ms);
+        }
+        EXPECT_EQ(rows, std::vector<int>{2});
+        EXPECT_EQ(cache.bytes(), 40u);
+        EXPECT_EQ(cache.get(1).status, gfx::ArtworkStatus::pending);
+        EXPECT_EQ(cache.get(1).texture, 0u);
+    };
+    start("first");
+    start("replacement");
+    EXPECT_EQ(released.size(), 1u);
+    const gfx::ArtworkRequest same{1, "replacement"};
+    cache.select({&same, 1});
+    cache.pump(0);
+    cache.pump(8);
+    EXPECT_EQ(cache.get(1).texture, 0u);
+    cache.pump();
+    EXPECT_EQ(rows, (std::vector<int>{2, 2, 1}));
+    EXPECT_EQ(cache.get(1).texture, 17u);
+    start("cancel");
+    cache.select({});
+    EXPECT_EQ(cache.bytes(), 0u);
+    start("failure");
+    fail = true;
+    cache.pump();
+    EXPECT_EQ(cache.get(1).status, gfx::ArtworkStatus::unavailable);
+    EXPECT_EQ(cache.bytes(), 0u);
+    EXPECT_EQ(cache.peak_bytes(), 40u);
+    EXPECT_EQ(released, (std::vector<std::uint32_t>{17, 17, 17, 17}));
+}
+
 TEST(ArtworkCache, DiscardsStaleDecodesAndKeepsTextureUsageBounded)
 {
     using namespace std::chrono_literals;
