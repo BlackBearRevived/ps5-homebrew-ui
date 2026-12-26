@@ -238,7 +238,11 @@ const ff::Glyph *Font::find(std::uint32_t codepoint) const
     const auto it =
         std::lower_bound(glyphs_.begin(), glyphs_.end(), codepoint,
                          [](const ff::Glyph &g, std::uint32_t c) { return g.codepoint < c; });
-    return it != glyphs_.end() && it->codepoint == codepoint ? &*it : nullptr;
+    if (it != glyphs_.end() && it->codepoint == codepoint)
+        return &*it;
+    // Keep nonbreaking separators in the text for wrapping. A baked face
+    // without the corresponding glyph can still supply a blank advance.
+    return codepoint == 0x202f || codepoint == 0x00a0 ? find(' ') : nullptr;
 }
 
 float Font::kern(std::uint32_t first, std::uint32_t second) const

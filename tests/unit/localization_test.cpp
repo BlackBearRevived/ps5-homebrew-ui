@@ -54,6 +54,22 @@ TEST(Localization, NumericFormatsAndPluralClasses)
     EXPECT_EQ(locale.category(101), "other");
 }
 
+TEST(Localization, FrenchNumberSeparatorsRenderWithTheBakedFont)
+{
+    auto locale = i18n::current();
+    locale.select("fr");
+    const auto face = hui::testing::load_font("inter-regular");
+    const auto count = locale.number(1234);
+    EXPECT_EQ(count, "1\u202f234");
+    EXPECT_EQ(locale.file_size(1572864), "1,5 Mio");
+    std::vector<gfx::GlyphQuad> quads;
+    const float width = face.layout(count, 0, 40, 32, gfx::Align::left, quads);
+    EXPECT_EQ(quads.size(), 4u);
+    EXPECT_FLOAT_EQ(width, face.measure(count, 32));
+    EXPECT_GT(width, face.measure("1234", 32));
+    EXPECT_TRUE(face.has_glyph(','));
+}
+
 TEST(Localization, ExpandedLabelsFitTheirBounds)
 {
     auto locale = i18n::current();
