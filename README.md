@@ -60,6 +60,22 @@ documentation to learn the craft, enough working code to copy from.
 | **A tour** | The app can drive itself. The same scripted run renders every picture in these docs on a PC, runs the unit tests, and validates a build on the console. |
 | **A PS5 build** | Native build and packaging based on [PS5 Native App Boilerplate `7d3b975`](https://github.com/BlackBearRevived/ps5-native-app-boilerplate/tree/7d3b97577f7d2e05c150e01300f3d399f5a647c7), with [PS5 OpenGL SDK 1.0.3](https://github.com/BlackBearRevived/ps5-opengl/releases/tag/v1.0.3). Every downloaded dependency is pinned in [`deps.json`](deps.json) ([details](docs/DEPENDENCIES.md)). |
 
+## Try the interactive tools
+
+Use **L1 / R1** to find each design in Homebrew UI Lab. Select a screenshot to open its guide.
+These captures come from the desktop renderer, so the inspector timings reflect the host PC.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/THEME_PACKS.md"><img src="docs/media/preview/theme-editor.jpg" alt="Acrylic palette editor with a live button preview and three contrast ratios"></a><br><b>Theme Lab editor</b><br><sub>In Theme Lab (20), press Triangle. Adjust the primary color and watch the button and contrast ratios change together.</sub></td>
+<td width="50%" valign="top"><a href="docs/RENDERING.md"><img src="docs/media/preview/render-lab.jpg" alt="Neon Harbor cover tilted inside a holographic frame beside the Render Lab effects menu"></a><br><b>Render Lab</b><br><sub>In Cover Wheel (06), press Square. Pick a material, then press Triangle to replay the reveal.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/DUALSENSE.md"><img src="docs/media/designs/components-tools-controller.jpg" alt="Gamepad Tester showing both sticks, touch position, trigger levels and button states"></a><br><b>Gamepad Tester</b><br><sub>In Component Library (21), press L2 from Lists, then Square four times. Hold R2 to feel resistance or press R3 to switch profiles.</sub></td>
+<td width="50%" valign="top"><a href="docs/DEVELOPER_TOOLS.md#read-the-inspector"><img src="docs/media/preview/inspector.jpg" alt="Mint lines connect the focused collection to its directional destinations on the Layout page"></a><br><b>Focus inspector</b><br><sub>On Component Library → Layout, click L3 and R3 together to trace D-pad routes. Press Triangle to inspect focus inside the Navigator demo.</sub></td>
+</tr>
+</table>
+
 ## Widget and interaction gallery
 
 These screenshots come from the app's built-in tour. Select a picture to open its design or widget guide.
