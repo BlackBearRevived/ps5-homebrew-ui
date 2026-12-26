@@ -80,6 +80,9 @@ class CountryPicker
     std::string query_, original_query_;
     tween::Spring longitude_, latitude_, scale_, pin_x_, pin_y_;
     int guide_focus_ = -1;
+    PadPointer cursor_;
+    float frame_time_ = 0;
+    bool aiming_ = false;
     int guide_targets_[4]{};
     Pulse refused_;
     int focus_ = 0, selected_ = -1, zoom_ = 0, original_focus_ = 0;

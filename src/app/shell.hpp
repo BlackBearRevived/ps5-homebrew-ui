@@ -119,6 +119,8 @@ class Shell
     float banner_ = 0.0f; // seconds the switcher banner stays up
     tween::Spring banner_show_;
     bool info_open_ = false;
+    bool disconnected_ = false;
+    bool had_controller_ = false;
     tween::Spring info_show_;
     bool settings_changed_ = true; // applied once at start-up
     float save_delay_ = 0.0f;      // > 0: a save is pending

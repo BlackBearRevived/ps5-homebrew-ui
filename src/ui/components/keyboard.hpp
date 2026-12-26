@@ -292,6 +292,9 @@ class Keyboard
     int layout_ = 0;
     gfx::Rect bounds_{0.0f, 0.0f, 800.0f, 360.0f};
     int row_ = 0;
+    PadPointer cursor_;
+    float frame_time_ = 0;
+    bool aiming_ = false;
     int key_ = 0;
     float column_ = 0.5f; // where the player really is, in columns
     KeyboardShift shift_ = KeyboardShift::off;

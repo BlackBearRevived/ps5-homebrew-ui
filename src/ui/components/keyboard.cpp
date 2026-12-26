@@ -816,6 +816,32 @@ Event Keyboard::handle(const InputFrame &input, Feedback &feedback)
     }
 
     Event result = Event::none;
+    // Start motion at the focused key, including wide and inset rows.
+    const bool aim = input.motion && input.is_held(Action::r3) && input.nav == Direction::none &&
+                     !input.focus_lost;
+    if (aim)
+    {
+        const auto m = metrics();
+        if (!aiming_)
+        {
+            const auto r = key_rect(row_, key_);
+            cursor_.x = (r.cx() - m.board.x) / std::max(1.f, m.board.w);
+            cursor_.y = (r.cy() - m.board.y) / std::max(1.f, m.board.h);
+        }
+        cursor_.update(input, frame_time_, true);
+        const auto row = std::clamp(static_cast<int>((cursor_.y * m.board.h + style.gap * .5f) /
+                                                     std::max(1.f, m.unit_h + style.gap)),
+                                    0, static_cast<int>(current().rows.size()) - 1);
+        const auto key = key_under(row, (cursor_.x * m.board.w + style.gap * .5f) /
+                                            std::max(1.f, m.unit_w + style.gap));
+        if (row != row_ || key != key_)
+        {
+            set_focus(row, key, false);
+            play_cue(feedback, style, style.sounds.move, key_rect(row, key).cx());
+            result = Event::moved;
+        }
+    }
+    aiming_ = aim;
     if (input.nav != Direction::none)
         result = move(input, feedback);
 
@@ -858,6 +884,7 @@ Event Keyboard::handle(const InputFrame &input, Feedback &feedback)
 
 void Keyboard::update(float dt)
 {
+    frame_time_ = dt;
     age_ += dt;
     layout_age_ += dt;
     hold_ = holding_ ? hold_ + dt : 0.0f;

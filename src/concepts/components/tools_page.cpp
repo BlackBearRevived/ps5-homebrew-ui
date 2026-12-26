@@ -6,6 +6,8 @@
 #include "ui/components/tools.hpp"
 #include "ui/components/image_viewer.hpp"
 #include <tuple>
+#include <algorithm>
+#include <cmath>
 namespace hui::concepts::gallery
 {
 namespace
@@ -19,10 +21,10 @@ constexpr const char *tips[] = {"Choose a host or start pairing.",
                                 "Browse folders and mark files.",
                                 "Inspect usage by drive.",
                                 "Try a timeout and retry.",
-                                "Move sticks and press buttons.",
+                                "L3 centres. Triangle tests error feedback. R3 switches profile.",
                                 "Search commands by keyword.",
-                                "Left / right filters severity.",
-                                "Left / right browses. Left stick pans.",
+                                "Scroll by touch or stick. D-pad left / right filters severity.",
+                                "Left / right browses. Pan with left stick or hold R3 and tilt.",
                                 "Mark tracks and move them together.",
                                 "Scan the repository address.",
                                 "Compare files before choosing.",
@@ -58,6 +60,45 @@ class ToolsPage final : public Page
     std::size_t current_ = 0;
     std::string result_;
     std::vector<Player> players_;
+    std::array<int, 4> users_{-1, -1, -1, -1};
+    bool local_party_ = false;
+    void update_party(const InputFrame &input, Feedback &feedback)
+    {
+        if (!input.connected || input.intercepted || input.focus_lost)
+            return;
+        bool changed = false;
+        for (unsigned j = 1; j < input.players.size(); ++j)
+        {
+            const auto &guest = input.players[j];
+            const int user = guest.connected ? guest.user : -1;
+            if (!local_party_ && user >= 0)
+            {
+                players_.resize(1);
+                local_party_ = true;
+            }
+            if (users_[j] == user && !(guest.pressed & action_bit(Action::confirm)))
+                continue;
+            const auto id = "p" + std::to_string(j + 1);
+            if (users_[j] != user)
+            {
+                std::erase_if(players_, [&](const Player &p) { return p.id == id; });
+                if (user >= 0)
+                    players_.push_back({id, "Player " + std::to_string(j + 1), false, 0});
+                users_[j] = user;
+                changed = true;
+            }
+            if (user >= 0 && (guest.pressed & action_bit(Action::confirm)))
+            {
+                for (auto &player : players_)
+                    if (player.id == id)
+                        player.ready = !player.ready;
+                feedback.play(audio::Cue::toggle);
+                changed = true;
+            }
+        }
+        if (changed)
+            std::get<PartyLobby>(tools_).set_players(players_, 4, "p1");
+    }
     template <class Self, class F> static void visit(Self &self, F f)
     {
         std::size_t i = 0;
@@ -176,6 +217,8 @@ class ToolsPage final : public Page
     }
     void update(const InputFrame &i, float dt, Feedback &f) override
     {
+        if (current_ == 13)
+            update_party(i, f);
         if (!typing() && i.is_pressed(Action::west))
         {
             current_ = (current_ + 1) % std::size(titles);
@@ -185,7 +228,14 @@ class ToolsPage final : public Page
         else
         {
             Event e = Event::none;
-            if (current_ == 7 && i.is_pressed(Action::north))
+            if (current_ == 7 && i.motion && i.is_held(Action::r3) && !i.is_pressed(Action::north))
+            {
+                auto tilt = i;
+                tilt.stick_x = std::abs(i.yaw) > .035f ? std::clamp(-i.yaw, -1.f, 1.f) : 0;
+                tilt.stick_y = std::abs(i.pitch) > .035f ? std::clamp(-i.pitch, -1.f, 1.f) : 0;
+                e = std::get<ImageViewer>(tools_).handle(tilt, f);
+            }
+            else if (current_ == 7 && i.is_pressed(Action::north))
             {
                 std::get<ImageViewer>(tools_).rotate_clockwise();
                 f.play(audio::Cue::tab);
@@ -239,6 +289,8 @@ class ToolsPage final : public Page
                     auto &lobby = std::get<PartyLobby>(tools_);
                     if (lobby.request == PartyLobby::Request::toggle_ready)
                         players_[0].ready = !players_[0].ready;
+                    else if (local_party_)
+                        result_ = "Sign in another controller to join";
                     else
                         players_.push_back(
                             {"guest" + std::to_string(players_.size()), "Guest", false, 12});

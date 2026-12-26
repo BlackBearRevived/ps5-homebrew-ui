@@ -134,6 +134,11 @@ void Shell::update(const InputFrame &input, float dt)
 {
     telemetry_.settings_write_us = 0;
     feedback_.clear();
+    had_controller_ |= input.connected;
+    disconnected_ = had_controller_ && !input.connected;
+    // Deliver the loss edge once to cancel holds, then freeze the same screen.
+    if ((disconnected_ || input.intercepted) && !input.focus_lost)
+        return;
     if (concepts_.empty())
         return;
     if (!welcomed_)
@@ -242,6 +247,16 @@ void Shell::draw_chrome()
     const ui::GlyphStyle glyphs = ui::GlyphStyle::dark(settings_.swap_confirm);
     const Color white = Color::rgb(0xffffff);
     char text[96];
+    if (disconnected_)
+    {
+        chrome_.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x050912, .75f));
+        chrome_.rounded_rect({500, 420, 920, 240}, 32, Color::rgb(0x172137));
+        ui::text(chrome_, fonts_.semibold, "Controller disconnected", 960, 530, 44, white,
+                 gfx::Align::center);
+        ui::text(chrome_, fonts_.regular, "Reconnect your controller to continue", 960, 590, 29,
+                 white, gfx::Align::center);
+        return;
+    }
 
     // ---- switcher banner: "L1  03 / 12  Name  R1", then the tagline ----
     const float banner = banner_show_.value;

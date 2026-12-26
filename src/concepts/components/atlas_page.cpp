@@ -45,7 +45,7 @@ class AtlasPage final : public Page
     }
     const char *summary() const override
     {
-        return "Choose a country or territory on the map or in the directory.";
+        return "Move with the D-pad or hold R3 and tilt. Confirm to select.";
     }
     void restyle(const ui::Theme &theme, bool reduced_motion) override
     {
