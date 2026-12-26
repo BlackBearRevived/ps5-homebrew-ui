@@ -58,6 +58,7 @@ jobs:
           CXX: clang++-18
           HOST_CC: clang-18
           HOST_CXX: clang++-18
+          USE_CCACHE: 0
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           xvfb-run -a bash tools/test-starters.sh "$RUNNER_TEMP/hui"
