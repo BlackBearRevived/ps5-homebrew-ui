@@ -23,6 +23,7 @@
 #include "gfx/gl_program.hpp"
 #include "gfx/renderer.hpp"
 #include "manifest.hpp"
+#include "quality.hpp"
 #include "ui/fonts.hpp"
 #include "core/localization.hpp"
 
@@ -79,7 +80,14 @@ bool load_font(hui::gfx::Renderer &renderer, const std::string &path, hui::gfx::
         return false;
     }
     if (path.ends_with("inter-regular.huifont"))
-        font->discover_system_fonts(hui::i18n::current().language());
+    {
+        if (std::getenv("HUI_LOCALE_CARD"))
+            font->use_system_fonts({"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                                    "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"},
+                                   "ar");
+        else
+            font->discover_system_fonts(hui::i18n::current().language());
+    }
     ref->font = font;
     ref->texture = renderer.batch().create_font_texture(*font);
     return true;
@@ -262,11 +270,13 @@ int main(int argc, char **argv)
     hui::save::ensure_directory(output);
     hui::save::ensure_directory(data_root);
     std::remove((data_root + "/settings.bin").c_str());
-    if (std::getenv("HUI_REDUCED_MOTION") || std::getenv("HUI_LARGE_TEXT"))
+    const bool exercise = std::getenv("HUI_EXERCISE") != nullptr;
+    if (exercise || std::getenv("HUI_REDUCED_MOTION") || std::getenv("HUI_LARGE_TEXT"))
     {
         hui::Settings settings;
-        settings.reduced_motion = std::getenv("HUI_REDUCED_MOTION") != nullptr;
-        settings.large_text = std::getenv("HUI_LARGE_TEXT") != nullptr;
+        settings.reduced_motion = exercise || std::getenv("HUI_REDUCED_MOTION") != nullptr;
+        settings.large_text = exercise || std::getenv("HUI_LARGE_TEXT") != nullptr;
+        settings.strong_focus = settings.reduce_transparency = exercise;
         hui::save::write_atomic(
             data_root + "/settings.bin",
             hui::save::encode(hui::save::Kind::settings, 1, hui::encode_settings(settings)));
@@ -291,9 +301,8 @@ int main(int argc, char **argv)
     std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * 4));
     stbi_flip_vertically_on_write(1);
     bool ok = true;
-    const auto render = [&](const std::string &name)
+    const auto capture = [&](const std::string &name)
     {
-        shell.compose(renderer);
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -310,6 +319,23 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "wrote %s: %zu shapes, %zu draw calls, GL error 0x%x\n", path.c_str(),
                      renderer.last_instances(), renderer.last_draw_calls(), gl_error);
     };
+    const auto render = [&](const std::string &name)
+    {
+        shell.compose(renderer);
+        capture(name);
+    };
+    const bool locale = std::getenv("HUI_LOCALE_CARD") != nullptr;
+    if (locale || std::getenv("HUI_CALIBRATION"))
+    {
+        hui::gfx::DrawList list;
+        if (!hui::host::card(renderer, fonts.regular, locale, list))
+            return 1;
+        capture(locale ? "localization" : "calibration");
+        return ok ? 0 : 1;
+    }
+    if (exercise)
+        return hui::host::exercise(shell, renderer, framebuffer, width, height, render) && ok ? 0
+                                                                                              : 1;
 
     if (const char *strip = std::getenv("HUI_STRIP"))
     {

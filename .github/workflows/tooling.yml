@@ -43,7 +43,7 @@ jobs:
       - name: Install host toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri python3-pil libx11-dev libglx-dev xvfb xauth pkg-config
+          sudo apt-get install --yes clang-18 cmake ninja-build libegl-dev libgl-dev libopengl-dev libgl1-mesa-dri python3-pil libx11-dev libglx-dev xvfb xauth pkg-config fonts-dejavu-core fonts-ipafont-gothic
       - name: Build and run the installed-package example
         run: |
           export CC=clang-18 CXX=clang++-18

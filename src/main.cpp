@@ -288,17 +288,31 @@ int main()
     std::int64_t previous = sys::monotonic_us();
     std::uint64_t frames = 0;
     FrameStats stats;
-    HitchTrace hitches;
+    HitchTrace hitches(HitchTrace::Policy::each);
+    save::profile_io(sys::monotonic_us);
+    std::size_t reported_drops = 0;
     const auto log_hitches = [&](bool flush)
     {
-        for (const auto &sample : hitches.take(flush))
+        if (hitches.dropped() != reported_drops)
         {
-            char line[360];
-            sample.format(line, sizeof(line));
-            sys::log("[HUI] %s", line);
+            sys::log("[HUI] hitch windows dropped=%zu", hitches.dropped() - reported_drops);
+            reported_drops = hitches.dropped();
         }
+        do
+        {
+            const auto window = hitches.take(flush);
+            if (window.empty())
+                break;
+            sys::log("[HUI] hitch window first=%llu count=%zu",
+                     static_cast<unsigned long long>(window.front().number), window.size());
+            for (const auto &sample : window)
+            {
+                char line[512];
+                sample.format(line, sizeof(line));
+                sys::log("[HUI] %s", line);
+            }
+        } while (flush);
     };
-    std::int64_t maintenance_file_us = 0;
     // The FPS readout averages over half a second so the number is readable.
     double fps_seconds = 0.0;
     int fps_frames = 0;
@@ -409,6 +423,7 @@ int main()
         shell.telemetry().active_cues = mixer.active_cues();
         shell.telemetry().haptic = patterns.active();
         shell.compose(renderer);
+        const auto composed = sys::monotonic_us();
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -444,6 +459,9 @@ int main()
         }
         ++frames;
         const std::int64_t presented = sys::monotonic_us();
+        const auto mix_us = audio_out.take_mix_us();
+        const auto file_us = save::take_io_us();
+        upload_us += renderer.batch().take_font_upload_us();
         const float frame_ms = static_cast<float>(presented - previous) / 1000.0f;
         app::Telemetry &telemetry = shell.telemetry();
         telemetry.artwork_peak_bytes = artwork.peak_bytes();
@@ -459,26 +477,28 @@ int main()
         else
         {
             stats.add(static_cast<double>(frame_ms));
-            hitches.add(
-                {.number = frames,
-                 .design = shell.concept_at(shell.current()).info().id,
-                 .total_us = presented - previous,
-                 .maintenance_us = now - previous,
-                 .input_us = input_done - now,
-                 .ui_us = ui_done - input_done,
-                 .feedback_us = feedback_done - ui_done,
-                 .render_us = render_done - feedback_done,
-                 .capture_us = swap_start - render_done,
-                 .swap_us = presented - swap_start,
-                 .upload_us = upload_us,
-                 .file_us = maintenance_file_us + telemetry.settings_write_us + music.read_us(),
-                 .underruns = mixer.stream_underruns()});
+            hitches.add({.number = frames,
+                         .design = shell.concept_at(shell.current()).info().id,
+                         .total_us = presented - previous,
+                         .maintenance_us = now - previous,
+                         .input_us = input_done - now,
+                         .ui_us = ui_done - input_done,
+                         .feedback_us = feedback_done - ui_done,
+                         .render_us = render_done - feedback_done,
+                         .capture_us = swap_start - render_done,
+                         .swap_us = presented - swap_start,
+                         .upload_us = upload_us,
+                         .file_us = file_us,
+                         .underruns = mixer.stream_underruns(),
+                         .audio_us = mix_us,
+                         .compose_us = composed - feedback_done,
+                         .draws = renderer.last_draw_calls(),
+                         .texture_bytes = artwork.bytes()});
             telemetry.push(frame_ms);
             if (tour)
                 tour->record_frame(frame_ms, renderer.last_draw_calls(), renderer.last_instances());
         }
         previous = presented;
-        maintenance_file_us = 0;
         telemetry.draw_calls = renderer.last_draw_calls();
         telemetry.instances = renderer.last_instances();
         telemetry.voices = mixer.active_voices();
@@ -500,9 +520,7 @@ int main()
                 sys::log("[HUI] %s", line.c_str());
                 report += line + "\n";
             }
-            const auto start = sys::monotonic_us();
             save::write_atomic(report_path, report);
-            maintenance_file_us += sys::monotonic_us() - start;
             sys::log("[HUI] tour finished designs=%zu", tour->report().size());
             // The storage is unmounted when the title closes, so the app stays
             // up for a while: the PC copies the evidence, then the app closes.
@@ -513,9 +531,8 @@ int main()
             collect_wait += static_cast<double>(frame_ms) / 1000.0;
         if (frames % 60 == 0)
         {
-            const auto start = sys::monotonic_us();
+            log_hitches(false);
             poll_request();
-            maintenance_file_us += sys::monotonic_us() - start;
             if (quit_requested || collect_wait > kCollectSeconds)
             {
                 log_hitches(true);
@@ -529,7 +546,6 @@ int main()
         }
         if (stats.count() == 600)
         {
-            log_hitches(false);
             char summary[160];
             stats.format(summary, sizeof(summary));
             sys::log("[HUI] %s draws=%zu shapes=%zu", summary, renderer.last_draw_calls(),

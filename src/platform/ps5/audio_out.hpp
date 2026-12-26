@@ -27,6 +27,10 @@ class AudioOut
     ~AudioOut();
 
     bool start(audio::Mixer &mixer);
+    std::int64_t take_mix_us()
+    {
+        return mix_us_.exchange(0, std::memory_order_relaxed);
+    }
     void stop();
 
     std::uint64_t grains() const
@@ -48,6 +52,7 @@ class AudioOut
     bool running_ = false;
     std::atomic<bool> stop_{false};
     std::atomic<std::uint64_t> grains_{0};
+    std::atomic<std::int64_t> mix_us_{0};
     std::atomic<std::uint64_t> errors_{0};
 };
 

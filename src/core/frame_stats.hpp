@@ -29,29 +29,58 @@ struct FrameSample
     std::int64_t upload_us = 0;
     std::int64_t file_us = 0;
     std::uint64_t underruns = 0;
+    std::int64_t audio_us = 0;   // mix time on the audio thread, excluding output waits
+    std::int64_t compose_us = 0; // subset of render_us
+    std::size_t draws = 0;
+    std::size_t texture_bytes = 0;
+    bool trigger = false; // set on the triggering sample in each returned window
 
     int format(char *buffer, std::size_t size) const;
 };
 
-// Keep the worst hitch and two neighbours on either side. Logging is
-// deferred to the normal stats report so a hitch cannot cause a log storm.
+// Fixed storage. The default retains the worst hitch per report for compatibility.
 class HitchTrace
 {
   public:
     static constexpr std::int64_t kThresholdUs = 33333;
+    static constexpr std::size_t kCapacity = 8;
+    enum class Policy
+    {
+        worst,
+        each
+    };
+    HitchTrace() = default;
+    explicit HitchTrace(Policy policy, std::int64_t threshold_us = kThresholdUs)
+        : policy_(policy), threshold_(threshold_us > 0 ? threshold_us : kThresholdUs)
+    {
+    }
+    std::size_t dropped() const
+    {
+        return dropped_;
+    }
     void add(const FrameSample &frame);
     // Preserve incomplete windows across reports. Flush a partial trace
-    // only on shutdown. The returned view lasts until the next add().
+    // only on shutdown. Each call consumes one window. The returned view
+    // lasts until the next add().
     std::span<const FrameSample> take(bool flush = false);
 
   private:
     static constexpr std::size_t kContext = 2;
     std::array<FrameSample, kContext> previous_{};
-    std::array<FrameSample, 2 * kContext + 1> trace_{};
+    struct Window
+    {
+        std::array<FrameSample, 2 * kContext + 1> samples{};
+        std::size_t count = 0;
+        std::size_t remaining = 0;
+        std::int64_t peak = 0;
+    };
+    std::array<Window, kCapacity> windows_{};
+    Policy policy_ = Policy::worst;
+    std::int64_t threshold_ = kThresholdUs;
     std::size_t history_ = 0;
     std::size_t count_ = 0;
-    std::size_t remaining_ = 0;
-    std::int64_t peak_ = 0;
+    std::size_t head_ = 0;
+    std::size_t dropped_ = 0;
 };
 
 // Accumulates frame times and formats a one-line summary for the app log.

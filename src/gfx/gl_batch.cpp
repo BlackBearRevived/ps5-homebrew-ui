@@ -5,6 +5,7 @@
 #include "gfx/gl_batch.hpp"
 
 #include "gfx/gl_program.hpp"
+#include "platform/ps5/system.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -466,9 +467,11 @@ void GlBatch::sync_font_texture(std::uint32_t handle, const Font &font)
     }
     glBindTexture(GL_TEXTURE_2D, texture);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    const auto started = sys::monotonic_us();
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, font.atlas_width(), last - first, GL_RED,
                     GL_UNSIGNED_BYTE,
                     font.atlas().data() + static_cast<std::size_t>(first) * font.atlas_width());
+    font_upload_us_ += sys::monotonic_us() - started;
 }
 
 std::uint32_t GlBatch::create_texture(int width, int height, const std::uint8_t *rgba)

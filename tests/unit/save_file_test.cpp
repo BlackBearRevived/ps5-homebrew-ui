@@ -18,6 +18,24 @@ namespace
 
 using hui::save::Kind;
 
+TEST(SaveFile, FileTimingIncludesFailedOperationsAndResetsAfterSampling)
+{
+    hui::save::take_io_us();
+    hui::save::profile_io(
+        []() -> std::int64_t
+        {
+            static std::int64_t tick = 0;
+            return tick += 7;
+        });
+    std::string data;
+    EXPECT_FALSE(hui::save::read_file("", &data));
+    EXPECT_FALSE(hui::save::read_file("", &data));
+    hui::save::profile_io(nullptr);
+    EXPECT_EQ(hui::save::take_io_us(), 14);
+    EXPECT_FALSE(hui::save::read_file("", &data));
+    EXPECT_EQ(hui::save::take_io_us(), 0);
+}
+
 TEST(SaveFile, Crc32MatchesReferenceVector)
 {
     EXPECT_EQ(hui::save::crc32("123456789"), 0xcbf43926u);

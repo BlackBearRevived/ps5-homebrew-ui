@@ -7,14 +7,16 @@ says what keeps a UI fast on PS5 through ps5-opengl, and what was measured.
 
 ## Diagnosing a slow frame
 
-From library 1.1, the showcase records a fixed-size `HitchTrace` in memory
-after the first swap. Search the console log for `[HUI] hitch frame=`.
-At each 600-frame report, the trace prints the slowest frame at or above
-33,333 µs with up to two frames before and after it. A peak at the end of
-the interval carries over until the next report. Normal shutdown flushes
-partial traces. No frame over the threshold means no trace lines.
+After the first swap, the showcase uses `HitchTrace::Policy::each` to
+record every frame at or above 33,333 µs with up to two frames before and
+after it. Search the console log for `[HUI] hitch window` and find the
+sample marked `trigger=1`. Consecutive slow frames get overlapping windows.
+The fixed queue holds eight windows. To keep logging bounded, the showcase
+prints one complete window every 60 frames and reports how many older
+windows overflow discarded. Normal shutdown drains even partial windows.
+The default library policy still retains the worst hitch per report.
 
-The largest `us` value identifies the peak. All timings are CPU wall time
+All timings are CPU wall time
 in microseconds, including any waits. To account for the full interval
 between swaps, add these fields.
 
@@ -28,10 +30,14 @@ between swaps, add these fields.
 | `capture` | Optional tour screenshot, readback and save |
 | `swap` | Display swap, including waiting for presentation |
 
-Two additional timings overlap the fields above. `upload` measures artwork
-texture creation. `file` covers settings writes, music reads, tour report
-writes and request polling. Background decoding and GPU execution are outside
-these measurements. `underruns` is the cumulative audio stream counter.
+Additional counters overlap these stages. `compose` measures scene composition
+within render. `upload` covers artwork texture creation and dynamic font atlas
+updates. `file` totals completed save-layer reads and atomic writes across
+threads. `audio` totals completed mixer calls on the audio thread, excluding
+output waits. Worker time is charged when the operation finishes and can
+exceed the frame interval. GPU execution is not measured. `draws` counts draw
+calls and `texture_bytes` is resident artwork memory.
+`underruns` is the cumulative audio stream counter.
 Compare neighbouring frames to see if the count increased during a stall.
 
 ## Where the time goes

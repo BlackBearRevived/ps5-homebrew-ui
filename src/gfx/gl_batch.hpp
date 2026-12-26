@@ -35,6 +35,12 @@ class GlBatch
     // a new draw call wherever that font is used.
     std::uint32_t create_font_texture(const Font &font);
     void sync_font_texture(std::uint32_t handle, const Font &font);
+    std::int64_t take_font_upload_us()
+    {
+        const auto value = font_upload_us_;
+        font_upload_us_ = 0;
+        return value;
+    }
     // Uploads RGBA8 pixels as a single-level texture; returns its name.
     std::uint32_t create_texture(int width, int height, const std::uint8_t *rgba);
 
@@ -57,6 +63,7 @@ class GlBatch
     GLuint mesh_buffer_ = 0;
     std::size_t mesh_capacity_ = 0; // vertices
     std::size_t draw_calls_ = 0;
+    std::int64_t font_upload_us_ = 0;
     GLuint font_textures_[kFontSlots] = {};
     std::uint32_t font_count_ = 0;
 };

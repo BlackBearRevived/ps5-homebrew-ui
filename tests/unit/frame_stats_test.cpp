@@ -48,6 +48,48 @@ TEST(HitchTrace, NoSpuriousFramesAtStartupOrBelowThreshold)
     EXPECT_TRUE(trace.take(true).empty());
 }
 
+TEST(HitchTrace, CapturesOverlappingWindowsAndFlushesPartialTail)
+{
+    hui::HitchTrace trace(hui::HitchTrace::Policy::each, 20000);
+    for (unsigned i = 1; i <= 6; ++i)
+        trace.add({.number = i,
+                   .total_us = i == 3 || i == 4 || i == 6 ? 22000 : 12000,
+                   .audio_us = 420,
+                   .compose_us = 175,
+                   .draws = 7,
+                   .texture_bytes = 128});
+    for (unsigned i = 1; i <= 2; ++i)
+    {
+        const auto span = trace.take();
+        ASSERT_EQ(span.size(), 5u);
+        for (unsigned j = 0; j < span.size(); ++j)
+            EXPECT_EQ(span[j].trigger, j == 2);
+        EXPECT_EQ(span.front().number, i);
+        EXPECT_EQ(span.back().number, i + 4);
+        char report[512];
+        span[2].format(report, sizeof(report));
+        EXPECT_NE(std::string(report).find("audio=420 compose=175 draws=7 texture_bytes=128"),
+                  std::string::npos);
+    }
+    EXPECT_TRUE(trace.take().empty());
+    EXPECT_EQ(trace.take(true).size(), 3u);
+}
+
+TEST(HitchTrace, OverloadRetainsNewestWindowsAndCountsDroppedOnes)
+{
+    hui::HitchTrace trace(hui::HitchTrace::Policy::each);
+    for (unsigned i = 0; i < hui::HitchTrace::kCapacity + 5; ++i)
+        trace.add({.number = i, .total_us = 40000});
+    EXPECT_EQ(trace.dropped(), 5u);
+    for (unsigned i = 0; i < hui::HitchTrace::kCapacity; ++i)
+    {
+        auto window = trace.take(true);
+        ASSERT_GE(window.size(), 3u);
+        EXPECT_EQ(window[2].number, i + 5);
+    }
+    EXPECT_TRUE(trace.take(true).empty());
+}
+
 TEST(FrameStats, BucketsMatchPacingEdges)
 {
     EXPECT_EQ(hui::FrameStats::bucket_for(0.0), 0u);

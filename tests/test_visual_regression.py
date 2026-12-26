@@ -16,6 +16,18 @@ else:
 
 @unittest.skipIf(Image is None, "Pillow is required on the visual test host")
 class VisualTests(unittest.TestCase):
+    def test_calibration_rejects_clipped_rail_and_wrong_size(self):
+        frame = Image.new("RGB", (1920, 1080))
+        frame.paste((82, 224, 204), (112, 70, 1808, 1010))
+        frame.paste("black", (120, 78, 1800, 1002))
+        frame.putpixel((960, 540), (255, 255, 255))
+        visual.calibration(frame, frame.size)
+        frame.paste("black", (0, 0, 120, 1080))
+        with self.assertRaisesRegex(ValueError, "calibration"):
+            visual.calibration(frame, frame.size)
+        with self.assertRaisesRegex(ValueError, "expected"):
+            visual.calibration(frame, (3840, 2160))
+
     def test_rounding_and_isolated_noise(self):
         expected = Image.new("RGB", visual.SIZE)
         frame = Image.new("RGB", visual.SIZE, (24, 0, 24))

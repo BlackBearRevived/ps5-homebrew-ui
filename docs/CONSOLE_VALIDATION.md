@@ -61,7 +61,16 @@ bash tools/host-snapshots.sh build/snapshots/library library 3840 2160
 ```
 
 The matrix captures focused, disabled, and modal states in Acrylic, Pixel,
-Sketch, Friendly, and Contrast with both motion settings. The Cinema Library
+Sketch, Friendly, and Contrast with both motion settings. It also checks
+large text, strong focus, reduced transparency and reduced motion together,
+then disconnects and intercepts input while testing held-button recovery.
+An 18,000-frame simulated run changes themes and pages, with a GPU sample
+every 300 frames. The language card checks German truncation, Arabic,
+Japanese and mixed names. The calibration card tests a 5% crop per side
+at 1080p, 1440p and 2160p plus letterboxing at 1024 × 768.
+These host checks do not measure console frame pacing.
+
+The Cinema Library
 tour tests repeated navigation, a mid-transition reversal, restoring item
 1,000, a filter round trip, a bright cover, and a missing artwork file.
 

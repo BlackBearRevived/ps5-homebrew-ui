@@ -229,8 +229,13 @@ TEST(ArtworkCache, DiscardsStaleDecodesAndKeepsTextureUsageBounded)
     const gfx::ArtworkRequest next[] = {{44, "another"}, {42, "replacement"}};
     cache.select(next);
     ASSERT_TRUE(wait([&] { return cache.get(44).status == gfx::ArtworkStatus::ready; }));
+    // Both are wanted but only the highest priority texture fits. Retry after it leaves.
+    ASSERT_TRUE(wait([&] { return cache.get(42).status == gfx::ArtworkStatus::missing; }));
     EXPECT_EQ(cache.get(42).texture, 0u);
     EXPECT_EQ(released, std::vector<std::uint32_t>{1});
+    cache.select(new_job);
+    ASSERT_TRUE(wait([&] { return cache.get(42).status == gfx::ArtworkStatus::ready; }));
+    EXPECT_EQ(cache.get(44).texture, 0u);
     EXPECT_EQ(cache.peak_bytes(), 16u);
 }
 
