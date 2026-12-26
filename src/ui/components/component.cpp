@@ -32,6 +32,12 @@ void play_cue(Feedback &feedback, const ComponentStyle &style, audio::Cue cue, f
     event.gain = gain * style.sounds.gain;
     event.set = style.sounds.set;
     feedback.cues.push_back(event);
+    if (cue == audio::Cue::slider || cue == audio::Cue::tick)
+        feedback.haptic(Haptic::detent, style.sounds.rumble);
+    if (cue == audio::Cue::complete || cue == audio::Cue::saved)
+        feedback.haptic(Haptic::success, style.sounds.rumble);
+    if (cue == audio::Cue::invalid)
+        feedback.haptic(Haptic::error, style.sounds.rumble);
 }
 
 Event refuse(Feedback &feedback, const ComponentStyle &style, const InputFrame &input, Pulse &pulse,
@@ -40,6 +46,7 @@ Event refuse(Feedback &feedback, const ComponentStyle &style, const InputFrame &
     if (input.nav_repeat)
         return Event::refused;
     play_cue(feedback, style, style.sounds.refuse, x, 1.0f, 0.6f);
+    feedback.haptic(Haptic::boundary, style.sounds.rumble);
     if (style.sounds.rumble > 0.0f)
         feedback.rumble(0.25f * style.sounds.rumble, 0.05f);
     if (!style.reduced_motion)

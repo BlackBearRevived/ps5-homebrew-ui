@@ -51,6 +51,11 @@ void HoldButton::reset()
 
 Event HoldButton::handle(const InputFrame &input, Feedback &feedback)
 {
+    if (input.focus_lost || input.intercepted)
+    {
+        reset();
+        return Event::none;
+    }
     const float x = bounds_.cx();
     if (input.is_pressed(style.action))
     {
@@ -90,6 +95,8 @@ Event HoldButton::handle(const InputFrame &input, Feedback &feedback)
         return Event::activated;
     }
     // The pad tightens as the button fills.
+    if (style.action == Action::jump_next && style.sounds.rumble > 0)
+        feedback.resistance = .25f + .5f * progress_;
     if (style.sounds.rumble > 0.0f)
         feedback.rumble(tween::lerp(style.rumble_from, style.rumble_to, progress_) *
                             style.sounds.rumble,

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "audio/cues.hpp"
+#include "core/dualsense.hpp"
 
 #include <vector>
 
@@ -18,6 +19,18 @@ struct Feedback
     std::vector<audio::CueEvent> cues;
     float rumble_strength = 0.0f;
     float rumble_seconds = 0.0f;
+    Haptic pattern = Haptic::none;
+    float pattern_gain = 0;
+    float resistance = 0; // R2, renewed every frame
+    bool next_profile = false;
+    void haptic(Haptic effect, float strength = 1)
+    {
+        if (strength > 0 && effect >= pattern)
+        {
+            pattern = effect;
+            pattern_gain = strength;
+        }
+    }
 
     void play(audio::Cue cue, float pitch = 1.0f, float pan = 0.0f, float gain = 1.0f)
     {
@@ -35,6 +48,9 @@ struct Feedback
     void clear()
     {
         cues.clear();
+        pattern = Haptic::none;
+        pattern_gain = resistance = 0;
+        next_profile = false;
         rumble_strength = 0.0f;
         rumble_seconds = 0.0f;
     }
