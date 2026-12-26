@@ -10,6 +10,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <chrono>
+#include <thread>
+#include <cstdlib>
+#include <unistd.h>
 #include <string>
 #include <vector>
 
@@ -23,6 +27,19 @@ namespace
 {
 
 const std::string kMusic = std::string(HUI_SOURCE_DIR) + "/tests/fixtures/music";
+
+template <typename Predicate> bool wait_for_music(Predicate ready)
+{
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (!ready())
+    {
+        if (std::chrono::steady_clock::now() >= deadline)
+            return false;
+        std::this_thread::sleep_for(1ms);
+    }
+    return true;
+}
 
 std::string fixture(const char *name)
 {
@@ -108,6 +125,60 @@ TEST(Mixer, StreamsPlayOnTheMusicBusAndRampGain)
     EXPECT_GT(mixer.stream_underruns(), 0u); // the ring ran dry along the way
 }
 
+TEST(MusicPlayer, PrimesBeforeFirstGrainAndPrefetchesWithoutDraining)
+{
+    Mixer mixer;
+    MusicPlayer player;
+    ASSERT_EQ(player.init(mixer, kMusic, 7), 4);
+    ASSERT_GE(player.buffered(), 32768u);
+    const auto initial = player.current();
+    ASSERT_FALSE(initial.empty());
+    unsigned starts = 0;
+    ASSERT_TRUE(wait_for_music(
+        [&]
+        {
+            player.pump(0);
+            starts += player.stats().starts;
+            return player.stats().prefetched != 0;
+        }));
+    EXPECT_EQ(starts, 1u);
+    EXPECT_EQ(player.current(), initial);
+    player.pump(0);
+    EXPECT_EQ(player.stats().prefetched, 0u);
+    EXPECT_EQ(player.read_us(), 0);
+    // No game-thread pumping while the mixer consumes more than one ring.
+    std::vector<std::int16_t> grain(512);
+    for (int i = 0; i < 300; ++i)
+    {
+        ASSERT_TRUE(wait_for_music([&] { return player.buffered() >= 256; }));
+        mixer.render(grain.data(), 256);
+    }
+    EXPECT_EQ(mixer.stream_underruns(), 0u);
+    player.stop();
+    player.stop();
+}
+
+TEST(MusicPlayer, InvalidPlaylistDoesNotAttachAnEmptyStream)
+{
+    char folder[] = "/tmp/hui-music-XXXXXX";
+    ASSERT_NE(mkdtemp(folder), nullptr);
+    const auto path = std::string(folder) + "/invalid.ogg";
+    ASSERT_TRUE(hui::save::write_atomic(path, "invalid").empty());
+    Mixer mixer;
+    MusicPlayer player;
+    EXPECT_EQ(player.init(mixer, folder, 42), 1);
+    player.pump(0);
+    EXPECT_EQ(player.stats().skipped, 1u);
+    EXPECT_TRUE(player.current().empty());
+    EXPECT_EQ(player.buffered(), 0u);
+    std::vector<std::int16_t> grain(512);
+    mixer.render(grain.data(), 256);
+    EXPECT_EQ(mixer.stream_underruns(), 0u);
+    player.stop();
+    unlink(path.c_str());
+    rmdir(folder);
+}
+
 TEST(MusicPlayer, PlaysEverySongInTurnThenStartsOver)
 {
     Mixer mixer;
@@ -120,19 +191,27 @@ TEST(MusicPlayer, PlaysEverySongInTurnThenStartsOver)
             playable.push_back(song);
     ASSERT_EQ(playable.size(), 3u);
 
-    // About 20 s of playback, pumped once per 60 Hz frame like the app.
+    // Simulate 20 s faster than real time, giving the independent producer
+    // a chance to refill when the synthetic consumer catches it.
     std::vector<std::string> heard;
     std::vector<std::int16_t> out(800 * 2);
     double loudest = 0.0;
+    unsigned prefetched = 0, skipped = 0;
     for (int frame = 0; frame < 60 * 20; ++frame)
     {
+        ASSERT_TRUE(wait_for_music([&] { return player.buffered() >= 800; }));
         player.pump(1.0f / 60.0f);
+        prefetched += player.stats().prefetched;
+        skipped += player.stats().skipped;
         mixer.render(out.data(), 800);
         loudest = std::max(loudest, peak(out));
         if (!player.current().empty() && (heard.empty() || heard.back() != player.current()))
             heard.push_back(player.current());
     }
     EXPECT_GT(loudest, 0.02); // Audible at the 40% background level.
+    EXPECT_GT(prefetched, 0u);
+    EXPECT_GT(skipped, 0u);
+    EXPECT_EQ(mixer.stream_underruns(), 0u);
     // Songs follow the shuffled order and the list starts over after the last.
     ASSERT_GE(heard.size(), 5u);
     for (std::size_t i = 0; i < heard.size(); ++i)

@@ -219,7 +219,8 @@ int main()
     audio::MusicPlayer music;
     const int tracks = music.init(mixer, std::string(kAssets) + "/audio/music",
                                   static_cast<std::uint64_t>(sys::monotonic_us()));
-    sys::log("[HUI] music songs=%d", tracks);
+    sys::log("[HUI] music songs=%d primed_frames=%zu", tracks, music.buffered());
+    audio::MusicPlayer::Stats music_totals;
     ps5::AudioOut audio_out;
     audio_out.start(mixer);
     audio::SoundBank sounds;
@@ -436,6 +437,13 @@ int main()
                               static_cast<std::uint8_t>(accent.b * 255.0f));
         }
         music.pump(dt);
+        const auto &music_work = music.stats();
+        music_totals.read_us += music_work.read_us;
+        music_totals.open_us += music_work.open_us;
+        music_totals.decode_us += music_work.decode_us;
+        music_totals.starts += music_work.starts;
+        music_totals.prefetched += music_work.prefetched;
+        music_totals.skipped += music_work.skipped;
         const auto feedback_done = sys::monotonic_us();
 
         shell.telemetry().active_cues = mixer.active_cues();
@@ -520,7 +528,10 @@ int main()
                          .draws = renderer.last_draw_calls(),
                          .texture_bytes = artwork.bytes(),
                          .log_submit_us = submit_us,
-                         .log_write_us = write_us});
+                         .log_write_us = write_us,
+                         .music_read_us = music_work.read_us,
+                         .music_open_us = music_work.open_us,
+                         .music_decode_us = music_work.decode_us});
             submit_us = 0;
             telemetry.push(frame_ms);
             if (tour)
@@ -564,6 +575,8 @@ int main()
             if (quit_requested || collect_wait > kCollectSeconds)
             {
                 log_hitches(true);
+                audio_out.stop();
+                music.stop();
                 diagnostics->finish();
                 sys::log("[HUI] closing: %s",
                          quit_requested ? "quit requested" : "tour evidence window over");
@@ -586,6 +599,13 @@ int main()
                           static_cast<unsigned long long>(audio_out.errors()),
                           mixer.active_voices(), music.current().c_str(),
                           static_cast<unsigned long long>(mixer.stream_underruns()));
+            report.append("[HUI] music read_us=%lld open_us=%lld decode_us=%lld starts=%u "
+                          "prefetched=%u skipped=%u",
+                          static_cast<long long>(music_totals.read_us),
+                          static_cast<long long>(music_totals.open_us),
+                          static_cast<long long>(music_totals.decode_us), music_totals.starts,
+                          music_totals.prefetched, music_totals.skipped);
+            music_totals = {};
             stats.reset();
             if (frames % 3600 < 600)
                 log_heap(report, frames);

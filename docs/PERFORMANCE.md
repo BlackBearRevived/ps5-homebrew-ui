@@ -45,7 +45,7 @@ between swaps, add these fields.
 | `maintenance` | Previous frame's reporting, logging and request polling |
 | `input` | Controller samples and tour input |
 | `ui` | Shell update, settings and artwork processing |
-| `feedback` | Sound cues, controller feedback and music pumping |
+| `feedback` | Sound cues, controller feedback, music gain updates and counter collection |
 | `render` | Composition, draw submission and presentation |
 | `capture` | Optional tour screenshot, readback and save |
 | `swap` | Display swap, including waiting for presentation |
@@ -59,6 +59,20 @@ exceed the frame interval. GPU execution is not measured. `draws` counts draw
 calls and `texture_bytes` is resident artwork memory.
 `underruns` is the cumulative audio stream counter.
 Compare neighbouring frames to see if the count increased during a stall.
+
+Check `primed_frames` at startup and the `music` line every 600 frames.
+`read_us`, `open_us` and `decode_us` measure completed worker file reads,
+Vorbis initialization and decoding in microseconds. The first interval
+includes priming. `starts` counts tracks promoted to the decoder, `prefetched`
+counts successors prepared in advance and `skipped` counts rejected files.
+The player can be about 0.7 seconds ahead of what you hear.
+
+Hitch windows sample the same worker counters as `music_read`, `music_open`
+and `music_decode` since the last game-thread pump. A long background read
+can also appear in `file` without extending the frame. To validate a transition,
+check that the track name changes, underruns stay flat and `feedback` no longer
+includes a track-sized read. The earlier Toolbox hitch spent 92.45 ms in
+feedback, coinciding with a 91.60 ms read.
 
 ## Where the time goes
 

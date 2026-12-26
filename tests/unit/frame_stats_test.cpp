@@ -104,7 +104,10 @@ TEST(HitchTrace, ReportingOverheadDoesNotRetriggerButWorkerTimeNeverMasksHitches
                .total_us = 40000,
                .maintenance_us = 1500,
                .log_submit_us = 1000,
-               .log_write_us = 46000});
+               .log_write_us = 46000,
+               .music_read_us = 91601,
+               .music_open_us = 640,
+               .music_decode_us = 372});
     const auto window = trace.take(true);
     ASSERT_EQ(window.size(), 2u);
     EXPECT_FALSE(window[0].trigger);
@@ -113,6 +116,8 @@ TEST(HitchTrace, ReportingOverheadDoesNotRetriggerButWorkerTimeNeverMasksHitches
     char line[384];
     window[1].format(line, sizeof(line));
     EXPECT_NE(std::string(line).find("log_submit=1000 log_write=46000"), std::string::npos);
+    EXPECT_NE(std::string(line).find("music_read=91601 music_open=640 music_decode=372"),
+              std::string::npos);
 }
 
 TEST(FrameLog, SlowSinkDoesNotBlockSubmissionsAndShutdownDrainsWholeReports)

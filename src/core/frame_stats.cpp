@@ -26,10 +26,12 @@ int FrameSample::format(char *buffer, std::size_t size) const
                          " capture=%" PRId64 " swap=%" PRId64 " upload=%" PRId64 " file=%" PRId64
                          " underruns=%" PRIu64 " audio=%" PRId64 " compose=%" PRId64
                          " draws=%zu texture_bytes=%zu trigger=%d log_submit=%" PRId64
-                         " log_write=%" PRId64,
+                         " log_write=%" PRId64 " music_read=%" PRId64 " music_open=%" PRId64
+                         " music_decode=%" PRId64,
                          number, design, total_us, maintenance_us, input_us, ui_us, feedback_us,
                          render_us, capture_us, swap_us, upload_us, file_us, underruns, audio_us,
-                         compose_us, draws, texture_bytes, trigger, log_submit_us, log_write_us);
+                         compose_us, draws, texture_bytes, trigger, log_submit_us, log_write_us,
+                         music_read_us, music_open_us, music_decode_us);
 }
 
 void HitchTrace::add(const FrameSample &frame)

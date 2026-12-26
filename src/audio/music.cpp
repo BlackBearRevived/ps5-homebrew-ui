@@ -143,11 +143,32 @@ MusicPlayer::MusicPlayer() : buffer_(static_cast<std::size_t>(kChunk) * 2)
 {
 }
 
+MusicPlayer::~MusicPlayer()
+{
+    stop();
+}
+
+void MusicPlayer::stop()
+{
+    if (started_)
+    {
+        {
+            const std::lock_guard lock(mutex_);
+            stopping_.store(true);
+        }
+        ready_.notify_all();
+        pthread_join(thread_, nullptr);
+        started_ = false;
+    }
+}
+
 int MusicPlayer::init(Mixer &mixer, const std::string &directory, std::uint64_t seed)
 {
+    if (mixer_)
+        return songs();
     mixer_ = &mixer;
     directory_ = directory;
-    mixer.attach_stream(0, &ring_);
+    mixer.attach_stream(0, nullptr);
     mixer.set_stream_gain(0, kBaseGain, 0.0f);
     mixer.set_stream_gain(1, 0.0f, 0.0f);
 
@@ -162,35 +183,127 @@ int MusicPlayer::init(Mixer &mixer, const std::string &directory, std::uint64_t 
     std::uint64_t state = seed;
     for (std::size_t i = playlist_.size(); i > 1; --i)
         std::swap(playlist_[i - 1], playlist_[next_random(state) % i]);
-    return static_cast<int>(playlist_.size());
+    if (playlist_.empty())
+        return 0;
+    started_ = pthread_create(
+                   &thread_, nullptr,
+                   [](void *self) -> void *
+                   {
+                       static_cast<MusicPlayer *>(self)->run();
+                       return nullptr;
+                   },
+                   this) == 0;
+    if (!started_)
+    {
+        std::fprintf(stderr, "[HUI] music worker unavailable\n");
+        return songs();
+    }
+    std::unique_lock lock(mutex_);
+    ready_.wait(lock, [this] { return primed_; });
+    if (ring_.available())
+        mixer.attach_stream(0, &ring_);
+    return songs();
 }
 
-bool MusicPlayer::next_song()
+void MusicPlayer::run()
 {
-    track_.reset();
-    current_.clear();
-    while (!playlist_.empty() && failures_ < static_cast<int>(playlist_.size()))
+    fill();
+    const bool playable = ring_.available() != 0;
     {
-        const std::string name = playlist_[next_];
+        const std::lock_guard lock(mutex_);
+        primed_ = true;
+    }
+    ready_.notify_one();
+    if (!playable)
+        return;
+    // A slow file read must not prevent the active decoder from refilling.
+    // If the loader cannot start, the decoder still runs off the game thread.
+    pthread_t loader{};
+    loader_started_ = pthread_create(
+                          &loader, nullptr,
+                          [](void *self) -> void *
+                          {
+                              static_cast<MusicPlayer *>(self)->load_ahead();
+                              return nullptr;
+                          },
+                          this) == 0;
+    if (!loader_started_)
+        std::fprintf(stderr, "[HUI] music prefetch worker unavailable\n");
+    while (!stopping_.load())
+    {
+        fill();
+        if (ring_.available() >= kAhead)
+            sys::sleep_us(10000);
+    }
+    if (loader_started_)
+        pthread_join(loader, nullptr);
+}
+
+void MusicPlayer::load_ahead()
+{
+    while (true)
+    {
+        {
+            std::unique_lock lock(mutex_);
+            ready_.wait(lock, [this] { return stopping_.load() || !prepared_; });
+            if (stopping_.load())
+                return;
+        }
+        if (!prepare())
+            return;
+        prefetched_.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+bool MusicPlayer::promote()
+{
+    // During priming only the decoder exists. After startup, never wait for
+    // a late successor: extend the quiet gap until its decoder is ready.
+    if (!loader_started_ && !prepare())
+        return false;
+    {
+        const std::lock_guard lock(mutex_);
+        if (!prepared_)
+            return false;
+        track_ = std::move(prepared_);
+        current_.store(prepared_index_, std::memory_order_relaxed);
+        starts_.fetch_add(1, std::memory_order_relaxed);
+    }
+    ready_.notify_all();
+    return true;
+}
+
+bool MusicPlayer::prepare()
+{
+    while (!stopping_.load() && failures_ < songs())
+    {
+        const auto index = next_;
+        const auto &name = playlist_[next_];
         next_ = (next_ + 1) % playlist_.size();
         std::string data;
         auto track = std::make_unique<MusicTrack>();
         std::string error = "unreadable";
         const auto start = sys::monotonic_us();
         const bool loaded = save::read_file(directory_ + "/" + name + ".ogg", &data, 32u << 20);
-        read_us_ += sys::monotonic_us() - start;
+        read_us_.fetch_add(sys::monotonic_us() - start, std::memory_order_relaxed);
         if (loaded)
+        {
+            const auto open_start = sys::monotonic_us();
             error = track->open(std::move(data));
+            open_us_.fetch_add(sys::monotonic_us() - open_start, std::memory_order_relaxed);
+        }
         if (error.empty())
         {
             track->set_looping(false);
-            track_ = std::move(track);
-            current_ = name;
+            const std::lock_guard lock(mutex_);
+            prepared_index_ = index;
+            prepared_ = std::move(track);
             failures_ = 0;
             return true;
         }
         std::fprintf(stderr, "[HUI] music %s skipped: %s\n", name.c_str(), error.c_str());
         ++failures_;
+        skipped_.fetch_add(1, std::memory_order_relaxed);
     }
     return false;
 }
@@ -209,7 +322,12 @@ void MusicPlayer::apply_gain(float seconds)
 
 void MusicPlayer::pump(float dt)
 {
-    read_us_ = 0;
+    stats_ = {read_us_.exchange(0, std::memory_order_relaxed),
+              open_us_.exchange(0, std::memory_order_relaxed),
+              decode_us_.exchange(0, std::memory_order_relaxed),
+              starts_.exchange(0, std::memory_order_relaxed),
+              prefetched_.exchange(0, std::memory_order_relaxed),
+              skipped_.exchange(0, std::memory_order_relaxed)};
     if (mixer_ == nullptr || playlist_.empty())
         return;
     if (duck_ > 0.0f)
@@ -218,9 +336,13 @@ void MusicPlayer::pump(float dt)
         if (duck_ <= 0.0f)
             apply_gain(0.8f); // swell back
     }
+}
+
+void MusicPlayer::fill()
+{
     // Keep the ring about 0.7 s ahead: the song, then a breath of silence,
     // then the next song, forever.
-    while (ring_.available() < kAhead)
+    while (!stopping_.load() && ring_.available() < kAhead)
     {
         const int room = static_cast<int>(std::min<std::size_t>(kChunk, ring_.space()));
         if (room <= 0)
@@ -233,9 +355,18 @@ void MusicPlayer::pump(float dt)
             gap_frames_ -= frames;
             continue;
         }
-        if (!track_ && !next_song())
-            break; // nothing playable
+        if (!track_ && !promote())
+        {
+            if (!primed_)
+                break;
+            std::fill(buffer_.begin(), buffer_.end(), 0.0f);
+            ring_.write(buffer_.data(), static_cast<std::size_t>(room));
+            current_.store(playlist_.size(), std::memory_order_relaxed);
+            continue;
+        }
+        const auto begin = sys::monotonic_us();
         const int got = track_->decode(buffer_.data(), room);
+        decode_us_.fetch_add(sys::monotonic_us() - begin, std::memory_order_relaxed);
         if (got > 0)
             ring_.write(buffer_.data(), static_cast<std::size_t>(got));
         if (got < room)
