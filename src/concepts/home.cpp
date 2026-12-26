@@ -75,8 +75,9 @@ class Home final : public app::Concept
 
     void enter() override
     {
-        const ui::Theme *saved = ui::find_theme(context_.settings.theme_id);
-        theme_ = saved && !context_.touring ? static_cast<int>(saved - ui::themes().data()) : 0;
+        const ui::Theme *saved = context_.packs.find(context_.settings.theme_id);
+        theme_ =
+            saved && !context_.touring ? static_cast<int>(saved - context_.themes().data()) : 0;
         age_ = 0.f;
         theme_fade_ = 0.f;
         builder_ = false;
@@ -103,11 +104,11 @@ class Home final : public app::Concept
             update_builder(input, feedback);
         else if (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev))
         {
-            const int count = static_cast<int>(ui::themes().size());
+            const int count = static_cast<int>(context_.themes().size());
             theme_ = (theme_ + (input.is_pressed(Action::jump_next) ? 1 : count - 1)) % count;
             if (!context_.touring)
             {
-                context_.settings.theme_id = ui::themes()[theme_].id;
+                context_.settings.theme_id = context_.themes()[theme_].id;
                 context_.settings_changed = true;
             }
             theme_fade_ = context_.settings.reduced_motion ? 0.f : 1.f;
@@ -131,7 +132,7 @@ class Home final : public app::Concept
 
     void draw(app::Frame &frame) const override
     {
-        const ui::Theme theme = ui::with_legibility(ui::themes()[theme_], context_.settings);
+        const ui::Theme theme = ui::with_legibility(context_.themes()[theme_], context_.settings);
         draw_sky(frame, theme);
         if (builder_)
         {
@@ -152,7 +153,7 @@ class Home final : public app::Concept
             ui::text(list, fonts.regular, "for PS5 homebrew.", 108, 487, 38, kQuiet);
         }
         char explore[64];
-        std::snprintf(explore, sizeof(explore), "Browse %zu themes", ui::themes().size());
+        std::snprintf(explore, sizeof(explore), "Browse %zu themes", context_.themes().size());
         const char *labels[] = {context_.last_design == "themes" ? "Resume Theme Lab" : explore,
                                 "Widget library", "Developer guide"};
         for (int i = 0; i < 3; ++i)
@@ -225,13 +226,13 @@ class Home final : public app::Concept
         else
         {
             value.target = target;
-            value.update(dt, ui::themes()[theme_].omega);
+            value.update(dt, context_.themes()[theme_].omega);
         }
     }
     void cue(app::Feedback &feedback, audio::Cue type) const
     {
         feedback.play(type);
-        feedback.cues.back().set = ui::themes()[theme_].sounds;
+        feedback.cues.back().set = context_.themes()[theme_].sounds;
     }
     void move(int &index, int delta, int count, const InputFrame &input, app::Feedback &feedback)
     {
@@ -349,7 +350,8 @@ class Home final : public app::Concept
         const Color ink =
             ui::readable_ink(theme.text, theme.surface.a < 1.f ? theme.page : theme.surface);
         const float title_size = large ? 52.f : 47.f;
-        paint.heading(theme.name, x, panel.y + (large ? 84 : 90), title_size, ink);
+        paint.heading(paint.font(theme.heading).font->fit(theme.name, title_size, panel.w - 104), x,
+                      panel.y + (large ? 84 : 90), title_size, ink);
         paint.body("Settings preview", x, panel.y + (large ? 133 : 139), large ? 35 : 29, ink);
         const char *labels[] = {"Graphics preset", "Brightness", "Preview sound"};
         char percent[12];

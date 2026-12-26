@@ -1,0 +1,13 @@
+{
+  "name": "Deep Ocean",
+  "extends": "acrylic",
+  "colors": {
+    "primary": "#63E6D4",
+    "surface": "#10293C",
+    "focus": "#A6FFEF"
+  },
+  "shape": { "radius": 24, "focusWidth": 4 },
+  "motion": { "spring": 18, "damping": 0.85 },
+  "backdrop": "ocean",
+  "soundSet": "water"
+}

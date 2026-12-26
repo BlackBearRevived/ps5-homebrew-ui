@@ -51,6 +51,13 @@ Shell::Shell(const ui::Fonts &fonts, const demo::Catalog &catalog, std::string d
       context_{fonts_, catalog, telemetry_, settings_, false, artwork, artwork_root},
       glass_texture_(glass_texture)
 {
+    if (!data_root_.empty())
+    {
+        for (const auto &error : context_.packs.load(data_root_ + "/themes"))
+            sys::log("[HUI] Theme: %s", error.c_str());
+        context_.theme_import = artwork_root.starts_with("/app0/") ? "/app0/dev/theme.json"
+                                                                   : data_root_ + "/import.json";
+    }
     for (ConceptFactory factory : concept_registry())
         concepts_.push_back(factory(context_));
     if (!concepts_.empty())

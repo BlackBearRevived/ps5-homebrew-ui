@@ -17,6 +17,7 @@
 //     two unrelated looks never sit half-drawn on top of each other.
 
 #include "concepts/concepts.hpp"
+#include "concepts/theme_editor.hpp"
 
 #include "core/tween.hpp"
 #include "ui/components/overlay.hpp"
@@ -164,10 +165,11 @@ class Themes final : public app::Concept
 
     void enter() override
     {
+        editor_.dismiss();
         age_ = 0.0f;
         dialog_ = false;
-        const auto themes = ui::themes();
-        const auto *selected = ui::find_theme(context_.settings.theme_id);
+        const auto themes = context_.themes();
+        const auto *selected = context_.packs.find(context_.settings.theme_id);
         theme_ = selected && !context_.touring ? static_cast<int>(selected - themes.data()) : 0;
         previous_theme_ = theme_;
         switch_.running = false;
@@ -177,16 +179,36 @@ class Themes final : public app::Concept
     {
         age_ += dt;
         clock_ += dt;
-        const ui::Theme &theme = ui::themes()[static_cast<std::size_t>(theme_)];
+        if (editor_.active())
+        {
+            editor_.update(context_, input, dt, feedback);
+            if (!editor_.active() && !context_.touring)
+            {
+                if (auto selected = context_.packs.find(context_.settings.theme_id))
+                {
+                    theme_ = previous_theme_ =
+                        static_cast<int>(selected - context_.themes().data());
+                    switch_.running = false;
+                }
+            }
+            return;
+        }
+        if (!dialog_ && input.is_pressed(Action::north))
+        {
+            editor_.open(context_.packs.edit(static_cast<std::size_t>(theme_)));
+            play(feedback, audio::Cue::select, 1, 0);
+            return;
+        }
+        const ui::Theme &theme = context_.themes()[static_cast<std::size_t>(theme_)];
 
-        const int count = static_cast<int>(ui::themes().size());
+        const int count = static_cast<int>(context_.themes().size());
         if (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev))
         {
             previous_theme_ = theme_;
             theme_ = (theme_ + (input.is_pressed(Action::jump_next) ? 1 : count - 1)) % count;
             if (!context_.touring)
             {
-                context_.settings.theme_id = ui::themes()[theme_].id;
+                context_.settings.theme_id = context_.themes()[theme_].id;
                 context_.settings_changed = true;
             }
             switch_.start(context_.settings.reduced_motion ? 0.16f : 0.42f);
@@ -235,7 +257,12 @@ class Themes final : public app::Concept
 
     void draw(app::Frame &frame) const override
     {
-        const auto themes = ui::themes();
+        if (editor_.active())
+        {
+            editor_.draw(context_, frame);
+            return;
+        }
+        const auto themes = context_.themes();
         const ui::Theme now =
             ui::with_legibility(themes[static_cast<std::size_t>(theme_)], context_.settings);
         const ui::Theme old = ui::with_legibility(themes[static_cast<std::size_t>(previous_theme_)],
@@ -332,6 +359,18 @@ class Themes final : public app::Concept
         tour_.push_back({0.1f, 0, Direction::up});
         tour_.push_back({0.1f, 0, Direction::up});
         tour_.push_back({0.1f, 0, Direction::up});
+        tour_.push_back({.3f, action_bit(Action::north)});
+        tour_.push_back({.5f, action_bit(Action::west), Direction::none, "editor"});
+        tour_.push_back({.3f, action_bit(Action::jump_prev)});
+        tour_.push_back({.15f, 0, Direction::down});
+        tour_.push_back({.15f, 0, Direction::down});
+        tour_.push_back({.3f, action_bit(Action::confirm)});
+        tour_.push_back({.7f, action_bit(Action::jump_prev), Direction::none, "editor-ocean"});
+        tour_.push_back({.2f, action_bit(Action::north)});
+        tour_.push_back({.2f, action_bit(Action::north)});
+        tour_.push_back({.2f, action_bit(Action::north)});
+        tour_.push_back({.6f, action_bit(Action::back), Direction::none, "editor-error"});
+        tour_.push_back({.15f, action_bit(Action::back)});
     }
 
     void play(app::Feedback &feedback, audio::Cue cue, float pitch, float x) const
@@ -340,7 +379,7 @@ class Themes final : public app::Concept
         event.cue = cue;
         event.pitch = pitch;
         event.pan = x > 0.0f ? ui::pan_for_x(x) : 0.0f;
-        event.set = ui::themes()[static_cast<std::size_t>(theme_)].sounds;
+        event.set = context_.themes()[static_cast<std::size_t>(theme_)].sounds;
         feedback.cues.push_back(event);
     }
 
@@ -561,7 +600,7 @@ class Themes final : public app::Concept
             return;
         const ui::Fonts &fonts = context_.fonts;
         ui::Painter paint(list, fonts, theme, glass);
-        const auto themes = ui::themes();
+        const auto themes = context_.themes();
         const float scale = theme.text_scale;
         const float in = tween::cubic_out(age_ / 0.45f);
         char text[64];
@@ -570,7 +609,8 @@ class Themes final : public app::Concept
 
         // ---- header: which language this is ----
         paint.label(theme.family, 96, 108, 21 * scale, paint.page_text_muted());
-        paint.heading(theme.name, 94, 195, 66 * scale, paint.page_text());
+        paint.heading(paint.font(theme.heading).font->fit(theme.name, 66 * scale, 940), 94, 195,
+                      66 * scale, paint.page_text());
         paint.body(theme.summary, 96, 247, 24 * scale, paint.page_text_muted());
         std::snprintf(text, sizeof(text), "%02d / %02d", index + 1,
                       static_cast<int>(themes.size()));
@@ -681,13 +721,14 @@ class Themes final : public app::Concept
             {ui::Button::l2, "Theme", ui::Button::r2},
             {ui::Button::dpad, "Move"},
             {ui::Button::confirm, "Use"},
+            {ui::Button::triangle, "Editor"},
             {ui::Button::back, dialog_ ? "Close" : "Home"},
         };
         ui::HintLayout layout;
         layout.cy = 1009.0f;
         layout.size *= scale;
         layout.text_size *= scale;
-        ui::draw_hints(list, fonts, glyphs, hints, 4, 96, false, layout);
+        ui::draw_hints(list, fonts, glyphs, hints, 5, 96, false, layout);
 
         // ---- the dialog ----
         const float show = dialog_show_.value;
@@ -730,6 +771,7 @@ class Themes final : public app::Concept
     std::vector<app::TourStep> tour_;
     float age_ = 0.0f;
     float clock_ = 0.0f;
+    ThemeEditor editor_;
     int theme_ = 0;
     int previous_theme_ = 0;
     tween::Timer switch_;

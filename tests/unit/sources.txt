@@ -36,4 +36,5 @@ src/ui/confetti.cpp
 src/ui/glyphs.cpp
 src/ui/pixel_font.cpp
 src/ui/theme.cpp
+src/ui/theme_pack.cpp
 src/ui/widgets.cpp

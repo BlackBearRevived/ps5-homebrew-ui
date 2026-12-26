@@ -13,6 +13,7 @@
 #include "gfx/draw_list.hpp"
 #include "ui/feedback.hpp"
 #include "ui/fonts.hpp"
+#include "ui/theme_pack.hpp"
 
 #include <array>
 #include <cstddef>
@@ -72,6 +73,12 @@ struct Context
     std::string_view requested_design{}; // consumed by the shell after update()
     std::string_view last_design{};      // last gallery destination, for Resume
     bool touring = false;
+    ui::ThemeLibrary packs{};
+    std::string theme_import{};
+    std::span<const ui::Theme> themes() const
+    {
+        return touring ? ui::themes() : packs.all();
+    }
 };
 
 // One frame of a design, back to front:

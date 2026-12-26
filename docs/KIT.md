@@ -12,6 +12,7 @@ and commented; read them when you need exact signatures.
 | [Localization](LOCALIZATION.md) | `core/localization.hpp` |
 | Fonts and text helpers | `ui/fonts.hpp`, `gfx/font.hpp` |
 | Controller glyphs and hint rows | `ui/glyphs.hpp` |
+| [Theme packs and visual editor](THEME_PACKS.md) | `ui/theme_pack.hpp` |
 | Standard widgets in the built-in themes | `ui/theme.hpp`, `ui/widgets.hpp` ([THEMES.md](THEMES.md)) |
 | Whole components: lists, grids, dialogs, forms, indicators | `ui/components.hpp` ([COMPONENTS.md](COMPONENTS.md)) |
 | Sounds and rumble a screen asks for | `ui/feedback.hpp` |
