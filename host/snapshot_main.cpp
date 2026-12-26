@@ -24,6 +24,7 @@
 #include "gfx/renderer.hpp"
 #include "manifest.hpp"
 #include "ui/fonts.hpp"
+#include "core/localization.hpp"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -77,6 +78,8 @@ bool load_font(hui::gfx::Renderer &renderer, const std::string &path, hui::gfx::
         std::fprintf(stderr, "cannot load font %s\n", path.c_str());
         return false;
     }
+    if (path.ends_with("inter-regular.huifont"))
+        font->discover_system_fonts(hui::i18n::current().language());
     ref->font = font;
     ref->texture = renderer.batch().create_font_texture(*font);
     return true;
@@ -166,6 +169,8 @@ int main(int argc, char **argv)
     hui::gfx::set_glsl_prefix("#version 450 core\n");
 
     hui::gfx::Renderer renderer;
+    if (const auto *tag = std::getenv("HUI_LANGUAGE"))
+        hui::i18n::current().set_system(tag);
     hui::gfx::Font regular;
     hui::gfx::Font semibold;
     hui::gfx::Font display;
@@ -272,6 +277,8 @@ int main(int argc, char **argv)
             return renderer.batch().create_texture(pixels.width, pixels.height, pixels.rgba.data());
         },
         [](std::uint32_t handle) { glDeleteTextures(1, &handle); }, {.max_dimension = 1920});
+    for (auto *face : {&semibold, &display, &mono, &pixel, &hand, &serif})
+        face->add_fallback(&regular, fonts.regular.texture);
     hui::app::Shell shell(fonts, catalog, data_root, renderer.glass_texture(), &artwork,
                           artwork_root);
     shell.set_version("host");

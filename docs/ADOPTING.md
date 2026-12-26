@@ -2,7 +2,7 @@
 
 The kit is C++20 and needs an OpenGL context and the platform's thread
 library. Its bundled dependencies handle image and audio decoding (STB) and
-Unicode grapheme boundaries (utf8proc). There are three ways to adopt it.
+Unicode grapheme boundaries (utf8proc). At configure time Python 3 and Git fetch the pinned HarfBuzz and stb sources for [runtime fonts and localization](LOCALIZATION.md). There are three ways to adopt it.
 
 ## 1. Read it and write your own
 
@@ -152,7 +152,7 @@ rebuilt on the kit. What it ran into, so the next one does not:
   Chinese and accented Latin, and drew as blanks. The app replaced
   `gfx/font.*` with ProsperoEden's engine (the console's fonts from
   `/preinst/common/font`, HarfBuzz shaping, right-to-left ordering) and added
-  an upload of the atlas rows that changed each frame. Budget for this before
+  an upload of the atlas rows that changed each frame. The kit now offers this directly via `Font::discover_system_fonts` and `GlBatch::sync_font_texture`. Budget for this before
   showing names you did not write. The first glyph of a new script costs one
   frame of about 110 ms (the font file is read then): warm the scripts you
   expect behind the loading screen.

@@ -8,6 +8,7 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+python3 "$root/tools/deps.py" fetch harfbuzz stb >/dev/null
 source=$(python3 "$root/tools/deps.py" fetch --print googletest)
 [[ -f $source/googletest/src/gtest-all.cc &&
     -f $source/googletest/src/gtest_main.cc ]] || {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/search_filter.hpp"
 
 #include "ui/components/overlay.hpp"
@@ -14,16 +15,11 @@ namespace hui::ui
 
 SearchFilterPanel::SearchFilterPanel()
 {
-    search_.set_placeholder("Search titles");
     search_.style.exits.down = true;
     search_.style.max_rows = 2;
-    tags_.set_title("Filters");
     tags_.style.exits.up = tags_.style.exits.down = true;
-    prompt_.set_title("Search titles");
     prompt_.style.allow_empty = true;
     prompt_.style.max_length = 80;
-    apply_.label = "Apply";
-    clear_.label = "Clear filters";
     clear_.style.role = ButtonRole::secondary;
     layout();
 }
@@ -43,16 +39,26 @@ void SearchFilterPanel::set_bounds(gfx::Rect bounds)
 
 void SearchFilterPanel::layout()
 {
+    revision_ = i18n::current().revision();
+    const bool rtl = i18n::current().rtl();
+    search_.set_placeholder(i18n::tr("Search titles"));
+    prompt_.set_title(i18n::tr("Search titles"));
+    tags_.set_title(i18n::tr("Filters"));
+    apply_.label = i18n::tr("Apply");
+    clear_.label = i18n::tr("Clear filters");
     const float width = std::min(bounds_.w, 940.0f);
     const float height = std::min(bounds_.h, 740.0f);
     panel_ = {bounds_.cx() - width * 0.5f, bounds_.cy() - height * 0.5f, width, height};
     const gfx::Rect content = panel_.inset(32.0f);
     search_.set_bounds({content.x, content.y + 68.0f, content.w, 200.0f});
     tags_.set_bounds({content.x, content.y + 284.0f, content.w, 194.0f});
-    sort_.set_bounds({content.x + 140.0f, content.y + 498.0f, content.w - 140.0f, 62.0f});
+    sort_.set_bounds(
+        {content.x + (rtl ? 0 : 140.0f), content.y + 498.0f, content.w - 140.0f, 62.0f});
     const float buttons = content.y + content.h - 64.0f;
-    clear_.set_bounds({content.x, buttons, 230.0f, 64.0f});
-    apply_.set_bounds({content.x + content.w - 220.0f, buttons, 220.0f, 64.0f});
+    const float clear_width = std::min(content.w * 0.4f, 344.f);
+    clear_.set_bounds(
+        {rtl ? content.x + content.w - clear_width : content.x, buttons, clear_width, 64});
+    apply_.set_bounds({rtl ? content.x : content.x + content.w - 220.0f, buttons, 220.0f, 64.0f});
     prompt_.set_bounds(bounds_);
 }
 
@@ -165,7 +171,7 @@ Event SearchFilterPanel::handle(const InputFrame &input, Feedback &feedback)
     }
     if (input.nav == Direction::left || input.nav == Direction::right)
     {
-        clear_focused_ = input.nav == Direction::left;
+        clear_focused_ = (input.nav == Direction::left) != i18n::current().rtl();
         focus(Part::buttons, &feedback);
         return Event::moved;
     }
@@ -188,6 +194,8 @@ Event SearchFilterPanel::handle(const InputFrame &input, Feedback &feedback)
 
 void SearchFilterPanel::update(float dt)
 {
+    if (revision_ != i18n::current().revision())
+        layout();
     if (!open_)
         return;
     for (ComponentStyle *child :
@@ -212,11 +220,18 @@ void SearchFilterPanel::draw(Canvas &canvas) const
     canvas.list.rounded_rect(bounds_, 0.0f, gfx::Color::rgb(0x000000, 0.68f));
     draw_overlay_panel(canvas, style.theme, panel_, false);
     Painter paint(canvas.list, canvas.fonts, style.theme);
-    paint.heading("Search and filter", panel_.x + 32.0f, panel_.y + 68.0f, 40.0f);
-    paint.label("Sort", panel_.x + 32.0f, sort_.bounds().cy() + 8.0f, 24.0f, style.theme.text);
-    const std::string results = std::to_string(count_) + (count_ == 1 ? " result" : " results");
-    paint.body(results, panel_.cx(), apply_.bounds().cy() + 8.0f, 24.0f, style.theme.text_muted,
-               gfx::Align::center);
+    const bool rtl = i18n::current().rtl();
+    const auto align = rtl ? gfx::Align::right : gfx::Align::left;
+    const float x = panel_.x + (rtl ? panel_.w - 32 : 32);
+    paint.heading(fit_label(paint, i18n::tr("Search and filter"), 40, panel_.w - 64), x,
+                  panel_.y + 68, 40, align);
+    paint.label(fit_label(paint, i18n::tr("Sort"), 24, 136), x, sort_.bounds().cy() + 8, 24,
+                style.theme.text, align);
+    const auto results = i18n::current().plural("results", count_);
+    const float gap = panel_.w - 64 - clear_.bounds().w - apply_.bounds().w;
+    paint.body(fit_body(paint, results, 24, std::max(0.f, gap - 24)),
+               panel_.cx() + (rtl ? -1 : 1) * (clear_.bounds().w - apply_.bounds().w) * 0.5f,
+               apply_.bounds().cy() + 8.0f, 24.0f, style.theme.text_muted, gfx::Align::center);
     search_.draw(canvas);
     tags_.draw(canvas);
     sort_.draw(canvas);

@@ -9,6 +9,7 @@ and commented; read them when you need exact signatures.
 | Shapes, text, images, clipping, transforms | `gfx/draw_list.hpp` |
 | Procedural backgrounds and post overlays | `gfx/backdrop.hpp` |
 | Frame composition and frosted glass | `gfx/renderer.hpp` |
+| [Localization](LOCALIZATION.md) | `core/localization.hpp` |
 | Fonts and text helpers | `ui/fonts.hpp`, `gfx/font.hpp` |
 | Controller glyphs and hint rows | `ui/glyphs.hpp` |
 | Standard widgets in the built-in themes | `ui/theme.hpp`, `ui/widgets.hpp` ([THEMES.md](THEMES.md)) |

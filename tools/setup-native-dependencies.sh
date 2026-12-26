@@ -23,6 +23,7 @@ case "$#:${1:-}" in
 esac
 
 command -v python3 >/dev/null || { echo "missing required command: python3" >&2; exit 2; }
+python3 "$root/tools/deps.py" fetch harfbuzz stb >/dev/null
 zlib_archive=$(python3 "$deps" fetch --print zlib)
 
 for command in tar make; do

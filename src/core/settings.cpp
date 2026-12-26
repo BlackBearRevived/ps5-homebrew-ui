@@ -13,7 +13,7 @@ namespace hui
 
 namespace
 {
-constexpr std::uint8_t kVersion = 4;
+constexpr std::uint8_t kVersion = 5;
 } // namespace
 
 std::string encode_settings(const Settings &settings)
@@ -35,6 +35,9 @@ std::string encode_settings(const Settings &settings)
     w.put_bool(settings.reduce_transparency);
     w.put_bool(settings.strong_focus);
     for (char c : settings.theme_id)
+        w.put(static_cast<std::uint8_t>(c));
+    w.put<std::uint8_t>(0);
+    for (char c : settings.language)
         w.put(static_cast<std::uint8_t>(c));
     w.put<std::uint8_t>(0);
     return w.data();
@@ -79,6 +82,9 @@ bool decode_settings(std::string_view data, Settings *settings)
         while (const auto c = r.get<std::uint8_t>())
             s.theme_id.push_back(static_cast<char>(c));
     }
+    if (version >= 5)
+        while (const auto c = r.get<std::uint8_t>())
+            s.language.push_back(static_cast<char>(c));
     if (!r.finished())
         return false;
     *settings = s;

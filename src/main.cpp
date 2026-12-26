@@ -24,6 +24,7 @@
 #include "platform/ps5/pad.hpp"
 #include "platform/ps5/system.hpp"
 #include "ui/fonts.hpp"
+#include "core/localization.hpp"
 
 #include <cstring>
 #include <GL/glcorearb.h>
@@ -39,6 +40,7 @@
 extern "C" void hui_heap_stats(std::size_t *live_bytes, std::size_t *peak_bytes,
                                std::size_t *blocks, std::size_t *failures);
 
+extern "C" int sceSystemServiceParamGetInt(int, int *);
 namespace
 {
 
@@ -102,6 +104,8 @@ bool load_font(hui::gfx::Renderer &renderer, const char *name, hui::gfx::Font *f
         hui::sys::log("[HUI] font %s failed: %s", name, font->error().c_str());
         return false;
     }
+    if (std::string_view(name) == "inter-regular.huifont")
+        font->discover_system_fonts(hui::i18n::current().language());
     ref->font = font;
     ref->texture = renderer.batch().create_font_texture(*font);
     return true;
@@ -167,7 +171,13 @@ int main()
     }
 
     gfx::Renderer renderer;
+    int language_code = 1;
+    if (sceSystemServiceParamGetInt(1, &language_code) == 0)
+        i18n::current().set_system(i18n::ps5_language(language_code));
+    i18n::current().select(saved.language);
+    auto active_language = i18n::current().language();
     gfx::Font regular;
+
     gfx::Font semibold;
     gfx::Font display_font;
     gfx::Font mono;
@@ -227,6 +237,8 @@ int main()
             return texture;
         },
         [](std::uint32_t handle) { glDeleteTextures(1, &handle); }, {.max_dimension = 1920});
+    for (auto *face : {&semibold, &display_font, &mono, &pixel, &hand, &serif})
+        face->add_fallback(&regular, fonts.regular.texture);
     app::Shell shell(fonts, catalog, kDataRoot, renderer.glass_texture(), &artwork,
                      "/app0/assets/artwork");
     const std::string version = release_version(read_content_version("/app0/sce_sys/param.json"));
@@ -340,6 +352,11 @@ int main()
         if (shell.take_settings_changed())
         {
             const Settings &settings = shell.settings();
+            if (active_language != i18n::current().language())
+            {
+                active_language = i18n::current().language();
+                regular.discover_system_fonts(active_language);
+            }
             mixer.set_bus_gain(audio::Bus::music, Settings::gain(settings.music_volume));
             mixer.set_bus_gain(audio::Bus::sfx, Settings::gain(settings.sfx_volume));
             mixer.set_bus_gain(audio::Bus::ui, Settings::gain(settings.ui_volume));

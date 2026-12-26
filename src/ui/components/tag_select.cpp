@@ -2,6 +2,7 @@
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "core/localization.hpp"
 #include "ui/components/tag_select.hpp"
 
 #include <algorithm>
@@ -173,7 +174,8 @@ Rect TagSelect::chip_rect(int index) const
 {
     ensure_layout();
     const Rect &r = rects_[static_cast<std::size_t>(index)];
-    return {bounds_.x + r.x, bounds_.y + r.y, r.w, r.h};
+    return {bounds_.x + (i18n::current().rtl() ? bounds_.w - r.w - r.x : r.x), bounds_.y + r.y, r.w,
+            r.h};
 }
 
 int TagSelect::row_of(int index) const
@@ -246,7 +248,7 @@ Event TagSelect::handle(const InputFrame &input, Feedback &feedback)
         int next = -1;
         if (d == Direction::left || d == Direction::right)
         {
-            const int to = focus_ + (d == Direction::right ? 1 : -1);
+            const int to = focus_ + ((d == Direction::right) != i18n::current().rtl() ? 1 : -1);
             if (to >= 0 && to < count && (style.flow || row_[static_cast<std::size_t>(to)] == row))
             {
                 next = to;
@@ -352,6 +354,7 @@ void TagSelect::draw(Canvas &canvas) const
     const Color quiet = style.on_page ? paint.page_text_muted() : theme.text_muted;
 
     // ---- the title line ----
+    const bool rtl = i18n::current().rtl();
     float title_room = bounds_.w;
     const float baseline = bounds_.y + style.title_size * 0.82f;
     if (style.counter)
@@ -364,21 +367,23 @@ void TagSelect::draw(Canvas &canvas) const
         }
         else
         {
-            char buffer[32];
+            const auto &locale = i18n::current();
             if (style.max_selected > 0)
-                std::snprintf(buffer, sizeof(buffer), "%d of %d", selected, style.max_selected);
+                text = locale.number(selected) + (locale.base() == "en" ? " of " : " / ") +
+                       locale.number(style.max_selected);
             else
-                std::snprintf(buffer, sizeof(buffer), "%d selected", selected);
-            text = buffer;
+                text = locale.plural("selected", selected);
         }
-        const float used = paint.label(
-            text, bounds_.x + bounds_.w, baseline, style.title_size,
-            gfx::mix(quiet, theme.warning, tween::clamp01(limit_.value * 1.5f)), gfx::Align::right);
+        const float used =
+            paint.label(text, rtl ? bounds_.x : bounds_.x + bounds_.w, baseline, style.title_size,
+                        gfx::mix(quiet, theme.warning, tween::clamp01(limit_.value * 1.5f)),
+                        rtl ? gfx::Align::left : gfx::Align::right);
         title_room -= used + 20.0f;
     }
     if (!title_.empty())
         paint.label(fit_label(paint, title_, style.title_size, std::max(title_room, 40.0f)),
-                    bounds_.x, baseline, style.title_size, quiet);
+                    rtl ? bounds_.x + bounds_.w : bounds_.x, baseline, style.title_size, quiet,
+                    rtl ? gfx::Align::right : gfx::Align::left);
     if (options_.empty())
         return;
 
@@ -387,7 +392,8 @@ void TagSelect::draw(Canvas &canvas) const
     const auto on_screen = [&](std::size_t i)
     {
         const Rect &r = rects_[i];
-        return Rect{bounds_.x + r.x, bounds_.y + r.y, r.w, r.h};
+        return Rect{bounds_.x + (i18n::current().rtl() ? bounds_.w - r.w - r.x : r.x),
+                    bounds_.y + r.y, r.w, r.h};
     };
     // A chip that was just switched pushes in for a moment.
     const auto begin = [&](std::size_t i, const Rect &chip)
@@ -412,7 +418,8 @@ void TagSelect::draw(Canvas &canvas) const
     }
 
     const Rect glide = highlight_.rect(canvas.time);
-    const Rect ring{bounds_.x + glide.x, bounds_.y + glide.y, glide.w, glide.h};
+    const Rect ring{bounds_.x + (i18n::current().rtl() ? bounds_.w - glide.w - glide.x : glide.x),
+                    bounds_.y + glide.y, glide.w, glide.h};
     chips.focus_ring(ring, chip_radius(chips, ring), active_amount_.value);
 
     for (std::size_t i = 0; i < options_.size(); ++i)

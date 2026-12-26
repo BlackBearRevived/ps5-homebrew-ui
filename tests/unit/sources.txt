@@ -16,6 +16,7 @@ src/core/frame_stats.cpp
 src/core/input.cpp
 src/core/dualsense.cpp
 src/core/save_file.cpp
+src/core/localization.cpp
 src/core/settings.cpp
 src/core/text_edit.cpp
 src/core/version.cpp
@@ -23,6 +24,9 @@ src/demo/catalog.cpp
 src/gfx/artwork_cache.cpp
 src/gfx/draw_list.cpp
 src/gfx/font.cpp
+src/gfx/bidi.cpp
+src/gfx/system_fonts.cpp
+src/gfx/harfbuzz.cpp
 src/gfx/triangulate.cpp
 src/third_party/stb/vorbis.c
 src/third_party/stb/image.c

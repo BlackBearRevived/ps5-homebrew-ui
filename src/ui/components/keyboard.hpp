@@ -44,7 +44,7 @@ struct KeyboardLayout
     int columns = 10;
     std::vector<std::vector<KeyboardKey>> rows;
 
-    // One key per ASCII character; letters get their capital as `shifted`.
+    // One key per extended grapheme; letters get their capital as `shifted`.
     KeyboardLayout &add_row(std::string_view characters);
     KeyboardLayout &add_row(std::vector<KeyboardKey> keys);
 
@@ -288,6 +288,9 @@ class Keyboard
     void draw_cap(Canvas &canvas, Painter &paint, const KeyboardKey &key, const gfx::Rect &rect,
                   gfx::Color ink) const;
 
+    void use_locale();
+    bool automatic_ = true;
+    std::string language_;
     std::vector<KeyboardLayout> layouts_;
     int layout_ = 0;
     gfx::Rect bounds_{0.0f, 0.0f, 800.0f, 360.0f};

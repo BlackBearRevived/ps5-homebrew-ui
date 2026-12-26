@@ -286,6 +286,7 @@ nightly caching and releases.
 | [THEMES.md](docs/THEMES.md) | The widget set, the theme tokens, all built-in themes, adding your own |
 | [COMPONENTS.md](docs/COMPONENTS.md) | The component library: the five rules, customising, every component with its knobs, slots, events and cues |
 | [COMPONENT_INDEX.md](docs/COMPONENT_INDEX.md) | One table of every component: class, header, what it is for |
+| [LOCALIZATION.md](docs/LOCALIZATION.md) | Language selection, translations, font fallback, keyboards and right-to-left layout |
 | [KIT.md](docs/KIT.md) | API reference: shapes, text, backdrops, glass, motion, input, feedback |
 | [BUILDING_A_DESIGN.md](docs/BUILDING_A_DESIGN.md) | Step by step, with a complete skeleton, the tour, tests and pitfalls |
 | [SOUND.md](docs/SOUND.md) | The cue vocabulary, the two sound sets, levels, adding recordings |

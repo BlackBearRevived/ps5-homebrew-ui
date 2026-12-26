@@ -4,6 +4,32 @@
   "mirror": null,
   "dependencies": [
     {
+      "name": "harfbuzz",
+      "kind": "archive",
+      "version": "15.2.0",
+      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/{version}/harfbuzz-{version}.tar.xz",
+      "sha256": "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
+      "strip": 1,
+      "include": [
+        "harfbuzz-{version}/src",
+        "harfbuzz-{version}/COPYING"
+      ],
+      "path": ".deps/native/harfbuzz",
+      "homepage": "https://harfbuzz.github.io",
+      "track": {
+        "type": "tag",
+        "repo": "https://github.com/harfbuzz/harfbuzz.git",
+        "pattern": "[0-9]*.*.*"
+      },
+      "license": "MIT (Old MIT, COPYING)",
+      "purpose": "OpenType text shaping for runtime fallback fonts",
+      "groups": [
+        "native",
+        "test",
+        "tools"
+      ]
+    },
+    {
       "name": "ps5-payload-sdk",
       "kind": "archive",
       "version": "v0.50",
@@ -114,8 +140,10 @@
         "branch": "master"
       },
       "license": "MIT OR Unlicense",
-      "purpose": "Host tools: the font baker (stb_truetype) and the PC snapshot renderer (stb_image_write)",
+      "purpose": "Runtime fallback fonts and the host font baker (stb_truetype), PC snapshots (stb_image_write)",
       "groups": [
+        "native",
+        "test",
         "tools"
       ]
     },

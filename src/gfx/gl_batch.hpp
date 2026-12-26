@@ -34,6 +34,7 @@ class GlBatch
     // slot taken it returns a plain texture name, which also works but starts
     // a new draw call wherever that font is used.
     std::uint32_t create_font_texture(const Font &font);
+    void sync_font_texture(std::uint32_t handle, const Font &font);
     // Uploads RGBA8 pixels as a single-level texture; returns its name.
     std::uint32_t create_texture(int width, int height, const std::uint8_t *rgba);
 

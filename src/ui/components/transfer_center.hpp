@@ -71,6 +71,7 @@ class TransferCenter
     void draw_row(Canvas &canvas, const gfx::Rect &rect, int index) const;
     void record(const TransferJob &job);
 
+    bool rtl_ = false;
     gfx::Rect bounds_{96, 190, 1728, 740};
     gfx::Rect details_{};
     std::vector<TransferJob> jobs_;
