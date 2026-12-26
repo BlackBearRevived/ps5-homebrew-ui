@@ -25,6 +25,7 @@
 //     the rest slide away, and a frosted panel with its details fades in.
 
 #include "concepts/concepts.hpp"
+#include "concepts/render_lab.hpp"
 
 #include "core/tween.hpp"
 #include "ui/glyphs.hpp"
@@ -131,6 +132,10 @@ constexpr app::TourStep kTour[] = {
     {1.4f, 0, Direction::none, "end", 1.0f}, // leaning on the last cover
     {0.9f, action_bit(Action::jump_prev)},
     {0.4f, action_bit(Action::jump_prev)},
+    {0.7f, action_bit(Action::west)},
+    {0.24f, 0, Direction::none, "reveal"},
+    {0.65f, action_bit(Action::confirm), Direction::none, "effects"},
+    {0.54f, action_bit(Action::back), Direction::none, "expanded"},
 };
 
 // How the wheel is being driven right now.
@@ -179,6 +184,7 @@ class CoverFlow final : public app::Concept
 
     void enter() override
     {
+        lab_open_ = false;
         age_ = 0.0f;
         open_ = false;
         launch_.running = false;
@@ -189,6 +195,19 @@ class CoverFlow final : public app::Concept
 
     void update(const InputFrame &input, float dt, app::Feedback &feedback) override
     {
+        if (lab_open_)
+        {
+            lab_open_ = lab_.update(context_, input, dt, feedback);
+            return;
+        }
+        if (!open_ && input.is_pressed(Action::west))
+        {
+            settle_on(current());
+            lab_.open(current());
+            lab_open_ = true;
+            feedback.play(audio::Cue::open);
+            return;
+        }
         age_ += dt;
         clock_ += dt;
         tick_wait_ = std::max(0.0f, tick_wait_ - dt);
@@ -212,6 +231,8 @@ class CoverFlow final : public app::Concept
 
     void draw(app::Frame &frame) const override
     {
+        if (lab_open_)
+            return lab_.draw(context_, frame);
         // A spotlight in the centred cover's body colour, behind the row.
         frame.backdrop.mode = gfx::BackdropMode::gradient;
         frame.backdrop.colors[0] = palette_[0].value();
@@ -966,18 +987,19 @@ class CoverFlow final : public app::Concept
         }
         else
         {
-            const ui::Hint hints[] = {{ui::Button::left_stick, "Spin"},
-                                      {ui::Button::dpad, "Step"},
-                                      {ui::Button::l2, "Jump", ui::Button::r2},
-                                      {ui::Button::confirm, "Open"},
-                                      {ui::Button::triangle, "Favorite"}};
+            const ui::Hint hints[] = {
+                {ui::Button::left_stick, "Spin"},         {ui::Button::dpad, "Step"},
+                {ui::Button::l2, "Jump", ui::Button::r2}, {ui::Button::confirm, "Open"},
+                {ui::Button::square, "Render Lab"},       {ui::Button::triangle, "Favorite"}};
             list.push_opacity(tween::stagger(age_, 9, 0.08f, 0.5f) * (1.0f - lift));
-            ui::draw_hints(list, fonts, style, hints, 5, 1824, true);
+            ui::draw_hints(list, fonts, style, hints, 6, 1824, true);
             list.pop_opacity();
         }
     }
 
     app::Context &context_;
+    RenderLab lab_;
+    bool lab_open_ = false;
     int count_;
     std::vector<bool> favorite_;
     float age_ = 0.0f;   // seconds since enter(): drives the entrance

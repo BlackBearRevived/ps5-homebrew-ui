@@ -8,6 +8,8 @@
 #include "third_party/stb/stb_image.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <utility>
 
 namespace hui::gfx
@@ -93,6 +95,7 @@ void ArtworkCache::worker()
         const Job &job = *current_;
         lock.unlock();
         Pixels pixels = decode_(job.request.path, limits_.max_dimension);
+        pixels.palette = extract_palette(pixels.rgba, pixels.width, pixels.height);
         lock.lock();
         complete_ = Completion{job.request.id, job.ticket, std::move(pixels)};
         current_.reset();
@@ -223,12 +226,69 @@ void ArtworkCache::pump(std::size_t uploads)
         {
             entry.artwork = {ArtworkStatus::ready, texture,
                              static_cast<float>(pixels.width) / static_cast<float>(pixels.height),
-                             pixels.brightness};
+                             pixels.brightness, pixels.palette};
             entry.bytes = size;
             bytes_ += size;
             peak_bytes_ = std::max(peak_bytes_, bytes_);
         }
     }
+}
+
+ArtworkPalette extract_palette(std::span<const std::uint8_t> rgba, int width, int height)
+{
+    if (width <= 0 || height <= 0 ||
+        rgba.size() / 4 / static_cast<std::size_t>(width) < static_cast<std::size_t>(height))
+        return {};
+    struct Bin
+    {
+        float r = 0, g = 0, b = 0, weight = 0;
+        Color mean() const
+        {
+            return {r / weight, g / weight, b / weight, 1};
+        }
+    };
+    std::array<Bin, 64> bins{};
+    // Sample the centres of a fixed grid, weighting partially transparent pixels.
+    const int rows = std::min(height, 48), cols = std::min(width, 48);
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < cols; ++x)
+        {
+            const auto row = (2u * static_cast<std::size_t>(y) + 1) * height / (2 * rows);
+            const auto col = (2u * static_cast<std::size_t>(x) + 1) * width / (2 * cols);
+            const auto *p = rgba.data() + 4 * (row * width + col);
+            auto &bin = bins[(p[0] >> 6) * 16 + (p[1] >> 6) * 4 + (p[2] >> 6)];
+            const float alpha = p[3] / 255.0f;
+            bin.weight += alpha;
+            bin.r += p[0] / 255.0f * alpha;
+            bin.g += p[1] / 255.0f * alpha;
+            bin.b += p[2] / 255.0f * alpha;
+        }
+    const auto &largest = *std::ranges::max_element(bins, {}, &Bin::weight);
+    if (largest.weight == 0)
+        return {};
+    const Color base = largest.mean();
+    Color accent = base;
+    float best = 0;
+    for (const auto &bin : bins)
+    {
+        if (!bin.weight)
+            continue;
+        const Color c = bin.mean();
+        const float chroma = std::max({c.r, c.g, c.b}) - std::min({c.r, c.g, c.b});
+        const float distance =
+            std::abs(c.r - base.r) + std::abs(c.g - base.g) + std::abs(c.b - base.b);
+        const float score = distance * (0.2f + chroma) * std::sqrt(bin.weight);
+        if (score > best)
+        {
+            best = score;
+            accent = c;
+        }
+    }
+    auto linear = [](float v)
+    { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+    const float light =
+        0.2126f * linear(base.r) + 0.7152f * linear(base.g) + 0.0722f * linear(base.b);
+    return {base, accent, Color::rgb(light > 0.179f ? 0 : 0xffffff), true};
 }
 
 Artwork ArtworkCache::get(ArtworkId id) const

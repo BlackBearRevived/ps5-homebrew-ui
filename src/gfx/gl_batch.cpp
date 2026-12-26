@@ -8,12 +8,54 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace hui::gfx
 {
 
 namespace
 {
+
+// Both pipelines use the same plane and mask coordinates. Preserve clip w
+// so the rasterizer interpolates UVs and distance fields in perspective.
+constexpr const char *kPlane = R"(
+layout(location = 0) uniform vec4 u_viewport;
+layout(location = 1) uniform vec2 u_surface;
+layout(location = 9) uniform vec4 u_plane;
+layout(location = 10) uniform vec3 u_pitch;
+vec4 project_plane(vec2 pos)
+{
+    float w = 1.0;
+    if (u_pitch.z > 0.0) {
+        vec2 d = pos - u_plane.xy;
+        float z = d.y * u_pitch.y;
+        w += (d.x * u_plane.w - z * u_plane.z) * u_pitch.z;
+        pos = u_plane.xy * w + vec2(d.x * u_plane.z + z * u_plane.w, d.y * u_pitch.x);
+    }
+    vec2 surface = pos * u_viewport.x + u_viewport.yz * w;
+    vec2 ndc = surface / u_surface * 2.0 - w;
+    return vec4(ndc.x, -ndc.y, 0.0, w);
+}
+)";
+
+constexpr const char *kMask = R"(
+layout(location = 11) uniform vec4 u_region;
+layout(location = 12) uniform vec2 u_mask;
+float coverage(vec2 p)
+{
+    if (u_mask.x < 0.5) return 1.0;
+    if (u_mask.y <= 0.0 || any(lessThanEqual(u_region.zw,vec2(0)))) return 0.0;
+    vec2 uv = (p - u_region.xy) / u_region.zw;
+    vec2 d = p - u_region.xy - u_region.zw * 0.5;
+    float edge = length(d) / length(u_region.zw * 0.5);
+    if (u_mask.x > 2.5)
+        edge *= 0.87 + 0.08 * sin(uv.x * 17.0 + uv.y * 5.0) + 0.05 * cos(uv.y * 21.0);
+    else if (u_mask.x > 1.5) edge = uv.x;
+    float aa = max(fwidth(edge), 0.00001);
+    if (any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)))) return 0.0;
+    return u_mask.y >= 1.0 ? 1.0 : clamp(0.5 + (u_mask.y-edge)/aa,0.0,1.0);
+}
+)";
 
 constexpr const char *kVertex = R"(
 layout(location = 0) in vec4 a_rect;
@@ -22,8 +64,6 @@ layout(location = 2) in vec4 a_bottom;
 layout(location = 3) in vec4 a_border;
 layout(location = 4) in vec4 a_params;
 layout(location = 5) in vec4 a_extra;
-layout(location = 0) uniform vec4 u_viewport; // scale, offset x, offset y
-layout(location = 1) uniform vec2 u_surface;
 out vec2 v_local;
 out vec2 v_virtual;
 out vec2 v_uv;
@@ -43,7 +83,7 @@ void main()
     vec2 size = a_rect.zw;
     // Grow shapes by their softness plus one output pixel for anti-aliasing;
     // glyph and image quads map texels exactly and are not grown.
-    float pad = (shape == 1 || shape == 3) ? 0.0 : a_params.z + 1.0 / u_viewport.x;
+    float pad = (shape == 1 || shape == 3 || shape == 10) ? 0.0 : a_params.z + 1.0 / u_viewport.x;
     vec2 local = mix(vec2(-pad), size + vec2(pad), corner);
     vec2 centred = local - 0.5 * size;
     vec2 virt = a_rect.xy + local;
@@ -75,9 +115,7 @@ void main()
     v_border = a_border;
     v_params = a_params;
     v_extra = a_extra;
-    vec2 surface = virt * u_viewport.x + u_viewport.yz;
-    vec2 ndc = surface / u_surface * 2.0 - 1.0;
-    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    gl_Position = project_plane(virt);
 }
 )";
 
@@ -177,9 +215,52 @@ void main()
         float d = round_box(v_local, v_half, radius);
         color = vec4(fill.rgb, fill.a * (1.0 - smoothstep(-v_params.z, v_params.z, d)));
     }
-    else if (shape == 3)
+    else if (shape == 9)
     {
-        color = texture(u_texture, v_uv) * fill;
+        vec2 p = v_local / max(v_half, vec2(0.01));
+        float grain = fract(52.982 * fract(dot(floor(v_local),vec2(0.06711,0.00584)))) - 0.5;
+        int finish = int(v_extra.x + 0.5);
+        float sweep = p.x + 0.52*p.y + 0.8*sin(v_extra.y);
+        color = fill;
+        if (finish == 0) {
+            float brush = fract(sin(floor(v_local.y)*1.7)*437.53);
+            color.rgb *= 0.63 + 0.12*brush + 0.52*exp(-8.0*sweep*sweep);
+            color.rgb += 0.22*exp(-60.0*sweep*sweep);
+        } else if (finish == 1) {
+            vec2 weave = sin(v_local*1.65);
+            color.rgb *= 0.86 + 0.14*weave.x*weave.y + grain*0.12;
+        } else if (finish == 2) {
+            color.rgb *= 0.96 + grain*0.14 - 0.04*dot(p,p);
+        } else if (finish == 3) {
+            vec3 foil = 0.6 + 0.4*cos(vec3(0.0,2.1,4.2) + sweep*5.0 + p.y*p.y*2.0);
+            color.rgb = mix(fill.rgb, foil, 0.65) + 0.24*exp(-18.0*sweep*sweep);
+        } else {
+            color.rgb += 0.18*(1.0-p.y);
+            color.a *= 0.32 + 0.35*pow(clamp(abs(p.y),0.0,1.0),6.0);
+        }
+        float radius = min(v_params.x, min(v_half.x, v_half.y));
+        color.a *= clamp(0.5 - round_box(v_local,v_half,radius)/px,0.0,1.0);
+    }
+    else if (shape == 3 || shape == 10)
+    {
+        vec2 uv = v_uv;
+        if (shape == 10) {
+            vec2 p = v_local / max(v_half, vec2(0.01));
+            float t = v_border.y;
+            float r = length(p);
+            vec2 delta;
+            if (v_border.x < 0.5)
+                delta = p / max(0.08,r) * sin(32.0*r-5.0*t) * max(0.0,1.0-r);
+            else if (v_border.x < 1.5)
+                delta = vec2(sin(24.0*p.y+4.0*t+3.0*p.x),cos(p.x*9.0+t)*0.3)*(1.0-p.y*p.y);
+            else {
+                vec2 lens = p - 0.4*vec2(sin(t),cos(t));
+                delta = -lens * 4.0 * (1.0-smoothstep(0.0,0.6,length(lens)));
+            }
+            uv = clamp(uv + delta*v_border.z*(v_extra.zw-v_extra.xy),
+                       min(v_extra.xy,v_extra.zw),max(v_extra.xy,v_extra.zw));
+        }
+        color = texture(u_texture, uv) * fill;
         if (v_params.x > 0.0)
         {
             float radius = min(v_params.x, min(v_half.x, v_half.y));
@@ -247,6 +328,7 @@ void main()
             d = abs(d + 0.5 * v_params.y) - 0.5 * v_params.y;
         color = vec4(fill.rgb, fill.a * clamp(0.5 - d / px, 0.0, 1.0));
     }
+    color.a *= coverage(v_virtual);
     if (color.a <= 0.0)
         discard;
     frag_color = color;
@@ -256,24 +338,24 @@ void main()
 constexpr const char *kMeshVertex = R"(
 layout(location = 0) in vec2 a_position;
 layout(location = 1) in vec4 a_color;
-layout(location = 0) uniform vec4 u_viewport;
-layout(location = 1) uniform vec2 u_surface;
 out vec4 v_color;
+out vec2 v_virtual;
 void main()
 {
-    vec2 surface = a_position * u_viewport.x + u_viewport.yz;
-    vec2 ndc = surface / u_surface * 2.0 - 1.0;
-    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    gl_Position = project_plane(a_position);
+    v_virtual = a_position;
     v_color = a_color;
 }
 )";
 
 constexpr const char *kMeshFragment = R"(
 in vec4 v_color;
+in vec2 v_virtual;
 out vec4 frag_color;
 void main()
 {
     frag_color = v_color;
+    frag_color.a *= coverage(v_virtual);
 }
 )";
 
@@ -310,8 +392,13 @@ void GlBatch::release()
 
 bool GlBatch::init()
 {
-    program_ = build_program("batch2d", kVertex, kFragment);
-    mesh_program_ = build_program("mesh2d", kMeshVertex, kMeshFragment);
+    auto build = [](const char *name, const char *vertex, const char *fragment)
+    {
+        return build_program(name, (std::string(kPlane) + vertex).c_str(),
+                             (std::string(kMask) + fragment).c_str());
+    };
+    program_ = build("batch2d", kVertex, kFragment);
+    mesh_program_ = build("mesh2d", kMeshVertex, kMeshFragment);
     if (program_ == 0 || mesh_program_ == 0)
         return false;
     glGenVertexArrays(1, &mesh_vao_);
@@ -455,6 +542,7 @@ void GlBatch::draw(const DrawList &list, const Viewport &viewport, int surface_w
     GLuint bound_texture = 0;
     bool scissor = false;
     bool mesh_bound = false;
+    std::size_t active[2] = {std::size_t(-1), std::size_t(-1)};
     glBindVertexArray(vao_);
     for (const Run &run : list.runs())
     {
@@ -465,6 +553,15 @@ void GlBatch::draw(const DrawList &list, const Viewport &viewport, int surface_w
             mesh_bound = run.mesh;
             glUseProgram(mesh_bound ? mesh_program_ : program_);
             glBindVertexArray(mesh_bound ? mesh_vao_ : vao_);
+        }
+        if (active[run.mesh] != run.effects)
+        {
+            active[run.mesh] = run.effects;
+            const auto &e = list.effects(run.effects);
+            glUniform4f(9, e.cx, e.cy, std::cos(e.yaw), std::sin(e.yaw));
+            glUniform3f(10, std::cos(e.pitch), std::sin(e.pitch), e.inverse_distance);
+            glUniform4f(11, e.mask.x, e.mask.y, e.mask.w, e.mask.h);
+            glUniform2f(12, !e.masked ? 0.0f : 1.0f + static_cast<float>(e.reveal), e.progress);
         }
         if (run.texture != 0 && run.texture != bound_texture)
         {

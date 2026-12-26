@@ -277,7 +277,10 @@ class Library final : public app::Concept
         }
         heading_shown_.target = 1.0f;
         heading_shown_.update(dt, reduced_ ? 42.0f : 22.0f);
-        const auto tint = item ? placeholder(item) : theme_.surface;
+        const auto &palette = preview_.artwork.palette;
+        const auto tint = !item           ? theme_.surface
+                          : palette.valid ? gfx::mix(theme_.page, palette.dominant, 0.65f)
+                                          : placeholder(item);
         if (reduced_)
             room_light_.snap(tint);
         else

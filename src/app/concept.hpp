@@ -93,6 +93,7 @@ struct Frame
     // before the overlay is drawn; overlay.glass(glass_texture, ...) then
     // paints frosted panels.
     bool glass = false;
+    int blur_rounds = 2;
     std::uint32_t glass_texture = 0;
 
     void reset()
@@ -102,6 +103,8 @@ struct Frame
         scene.clear();
         overlay.clear();
         glass = false;
+        blur_rounds = 2;
+        scene.quality = overlay.quality = gfx::Quality::full;
     }
 };
 

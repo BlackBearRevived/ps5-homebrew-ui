@@ -5,6 +5,7 @@
 #pragma once
 
 #include "gfx/font.hpp"
+#include "gfx/quality.hpp"
 
 #include <cstdint>
 #include <span>
@@ -89,6 +90,38 @@ enum class Shape : std::uint8_t
     star = 6,         // five-pointed star inscribed in the rect
     arc = 7,          // ring sector: gauges, spinners, radial menus
     chamfer = 8,      // rectangle with cut (45 degree) corners, optional border
+    material = 9,
+    displacement = 10,
+};
+
+enum class Material : std::uint8_t
+{
+    metal,
+    fabric,
+    paper,
+    holographic,
+    translucent
+};
+enum class Displacement : std::uint8_t
+{
+    ripple,
+    heat,
+    refraction
+};
+enum class Reveal : std::uint8_t
+{
+    circle,
+    wipe,
+    organic
+};
+
+struct PlaneEffects
+{
+    float cx = 0, cy = 0, yaw = 0, pitch = 0, inverse_distance = 0;
+    Rect mask{};
+    float progress = 1;
+    Reveal reveal = Reveal::circle;
+    bool masked = false;
 };
 
 // One instanced quad; field order matches the vertex attributes.
@@ -119,6 +152,7 @@ struct Run
     bool clipped = false;
     bool mesh = false; // first/count index mesh_vertices() instead of instances()
     Rect clip;         // virtual pixels
+    std::size_t effects = 0;
 };
 
 // Records a frame of 2D drawing in the virtual coordinate space. Transforms
@@ -130,6 +164,20 @@ class DrawList
 {
   public:
     void clear();
+    // Quality persists across clear(). Existing primitives always draw.
+    Quality quality = Quality::full;
+    void material(Rect r, float radius, Color tint, Material surface, float time = 0);
+    void displace(std::uint32_t texture, Rect r, Rect uv, Displacement effect, float time,
+                  float strength = 0.04f, float radius = 0, Color tint = {1, 1, 1, 1});
+    // Local plane, in radians. One active projection and one reveal per run.
+    // Pushing the same kind replaces it until pop_effect() restores it.
+    void push_perspective(Rect plane, float yaw, float pitch, float distance = 1200);
+    void push_mask(Rect region, Reveal reveal, float progress);
+    void pop_effect();
+    const PlaneEffects &effects(std::size_t index) const
+    {
+        return effects_[index];
+    }
 
     // ---- shapes ----
     void rounded_rect(const Rect &r, float radius, Color fill);
@@ -234,6 +282,10 @@ class DrawList
     void set_color(float *out, Color c) const;
 
     std::vector<Instance> instances_;
+    std::vector<PlaneEffects> effects_{PlaneEffects{}};
+    std::vector<std::size_t> effect_stack_;
+    std::size_t effect_ = 0;
+    void push_effect(PlaneEffects state);
     std::vector<Run> runs_;
     std::vector<Rect> clips_;
     std::vector<Transform> transforms_;

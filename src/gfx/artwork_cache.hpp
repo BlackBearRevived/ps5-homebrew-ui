@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "gfx/draw_list.hpp"
+
 #include <pthread.h>
 
 #include <condition_variable>
@@ -37,12 +39,20 @@ enum class ArtworkStatus : std::uint8_t
     unavailable,
 };
 
+struct ArtworkPalette
+{
+    Color dominant{}, accent{}, foreground{1, 1, 1, 1};
+    bool valid = false;
+};
+ArtworkPalette extract_palette(std::span<const std::uint8_t> rgba, int width, int height);
+
 struct Artwork
 {
     ArtworkStatus status = ArtworkStatus::missing;
     std::uint32_t texture = 0;
     float aspect = 1.0f;
     float brightness = 0.0f;
+    ArtworkPalette palette{};
 };
 
 struct ArtworkLimits
@@ -64,6 +74,7 @@ class ArtworkCache
         int height = 0;
         std::vector<std::uint8_t> rgba;
         float brightness = 0.0f;
+        ArtworkPalette palette{};
     };
 
     using Upload = std::function<std::uint32_t(const Pixels &)>;

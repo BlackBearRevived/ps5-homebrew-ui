@@ -284,6 +284,7 @@ nightly caching and releases.
 | [CRAFT.md](docs/CRAFT.md) | What makes a console UI feel finished: the ten-foot rules, motion, sound, edges, depth, type, and the checklist |
 | [DESIGNS.md](docs/DESIGNS.md) | Every design: clip, pictures, techniques, source |
 | [Theme packs](docs/THEME_PACKS.md) | Press Triangle in Theme Lab to edit, preview and share JSON themes or export C++ |
+| [Rendering and motion](docs/RENDERING.md) | Press Square in Cover Wheel to try Render Lab, compare finishes and change the rendering budget |
 | [THEMES.md](docs/THEMES.md) | The widget set, the theme tokens, all built-in themes, adding your own |
 | [COMPONENTS.md](docs/COMPONENTS.md) | The component library: the five rules, customising, every component with its knobs, slots, events and cues |
 | [COMPONENT_INDEX.md](docs/COMPONENT_INDEX.md) | One table of every component: class, header, what it is for |
