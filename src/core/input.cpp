@@ -5,6 +5,7 @@
 #include "core/input.hpp"
 
 #include <cmath>
+#include <algorithm>
 
 namespace hui
 {
@@ -102,6 +103,10 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
             held_ = 0;
             blocked_ = ~std::uint32_t{0};
             wait_for_center_ = true;
+            wait_for_lift_ = true;
+            origin_ = {};
+            frame.scroll = 0;
+            frame.swipe = Direction::none;
             nav_held_ = Direction::none;
             connected_ = sample.connected;
             usable_ = false;
@@ -110,7 +115,49 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
         usable_ = true;
         const std::uint32_t raw = map_buttons(sample, settings_.swap_confirm);
         blocked_ &= raw;
-        const std::uint32_t actions = raw & ~blocked_;
+        std::uint32_t actions = 0;
+        for (unsigned j = 0; j < settings_.bindings.size(); ++j)
+        {
+            auto target = settings_.bindings[j];
+            if ((raw & ~blocked_ & (1u << j)) && target < Action::count)
+                actions |= action_bit(target);
+        }
+        const auto &finger = sample.finger;
+        if (sample.buttons & pad_bits::kTouchpad)
+        {
+            wait_for_lift_ = true;
+            origin_ = {};
+            frame.scroll = 0;
+            frame.swipe = Direction::none;
+        }
+        if (!finger.down)
+        {
+            wait_for_lift_ = false;
+            origin_ = {};
+        }
+        else if (!wait_for_lift_)
+        {
+            if (!origin_.down || origin_.id != finger.id)
+            {
+                origin_ = finger;
+                contact_start_ = now_us;
+                gesture_ = Direction::none;
+            }
+            else
+            {
+                float dx = finger.x - origin_.x, dy = finger.y - origin_.y;
+                if (gesture_ == Direction::none)
+                {
+                    if (std::abs(dy) > .04f && std::abs(dy) > std::abs(dx))
+                        gesture_ = Direction::down;
+                    else if (std::abs(dx) > .24f && std::abs(dx) > 1.5f * std::abs(dy) &&
+                             now_us - contact_start_ < 550000)
+                        frame.swipe = gesture_ = dx < 0 ? Direction::left : Direction::right;
+                }
+                if (gesture_ == Direction::down)
+                    frame.scroll += last_.finger.y - finger.y;
+            }
+        }
         frame.pressed |= actions & ~held_;
         frame.released |= held_ & ~actions;
         held_ = actions;
@@ -121,20 +168,31 @@ InputFrame InputTracker::update(std::span<const PadSample> samples, std::uint64_
     }
     frame.held = held_;
     frame.connected = connected_;
+    frame.intercepted = connected_ && !usable_;
     frame.focus_lost = lost;
 
     // Analog sticks for pointer and dial modes (radial deadzone, rescaled to 0..1).
     if (usable_)
     {
+        if (!wait_for_lift_)
+            frame.finger = last_.finger;
+        // Do not integrate the last angular rate indefinitely if samples stall.
+        frame.motion = last_.motion && std::isfinite(last_.yaw) && std::isfinite(last_.pitch);
+        if (frame.motion && !samples.empty())
+        {
+            frame.yaw = last_.yaw;
+            frame.pitch = last_.pitch;
+        }
         const auto stick = [&](std::uint8_t raw_x, std::uint8_t raw_y, float *out_x, float *out_y)
         {
             const float x = axis(raw_x);
             const float y = axis(raw_y);
             const float length = std::sqrt(x * x + y * y);
-            if (length <= settings_.stick_deadzone)
+            const float zone = std::clamp(settings_.stick_deadzone, 0.f, .95f);
+            if (length <= zone)
                 return;
-            const float scaled = std::fmin(1.0f, (length - settings_.stick_deadzone) /
-                                                     (1.0f - settings_.stick_deadzone));
+            const float scaled = std::min(1.0f, (length - zone) / (1 - zone) *
+                                                    std::clamp(settings_.sensitivity, .1f, 4.f));
             *out_x = x / length * scaled;
             *out_y = y / length * scaled;
         };

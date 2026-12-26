@@ -24,6 +24,13 @@ class Pad
     ~Pad();
 
     bool open();
+    int user() const
+    {
+        return user_;
+    }
+    void discover(std::array<Pad, 3> &guests);
+    void resistance(float amount);
+    void silence();
     void close();
     // Fills out with the samples read since the last call; returns the count.
     // Returns one disconnected sample if the pad is not open.
@@ -44,6 +51,9 @@ class Pad
   private:
     int handle_ = -1;
     int user_ = -1;
+    int force_ = 0;
+    bool motion_ = false;
+    bool adaptive_ = true;
     bool owns_user_service_ = false;
     float rumble_left_ = 0.0f;
     std::uint32_t light_bar_ = 0xffffffffu;

@@ -221,6 +221,10 @@ frames that ask for it.
 | `stick2_x`, `stick2_y` | Right stick |
 | `trigger_l`, `trigger_r` | Analog triggers, 0..1 |
 | `focus_lost` | True once when a disconnect or system overlay takes input |
+| `intercepted` | The controller is connected but the system owns the input |
+| `finger`, `swipe`, `scroll` | Single contact, horizontal swipe edge and vertical scroll delta |
+| `motion`, `yaw`, `pitch` | Motion availability and angular velocities in radians per second |
+| `players`, `profile` | Local player slots and the primary controller profile index |
 
 On focus loss, `InputTracker` releases held actions, drops earlier presses
 in that sample batch and cancels navigation repeats. Each action held on
@@ -231,8 +235,9 @@ startup still accepts a press.
 
 Actions: `confirm` (Cross), `back` (Circle), `north` (Triangle), `west`
 (Square), `jump_prev` / `jump_next` (L2 / R2), `menu` (Options), `l3`, `r3`.
-Confirm and back follow the player's button-swap setting. **L1, R1 and the
-touchpad belong to the shell**: a design never sees them.
+Confirm and back follow the player's button-swap setting. The shell reserves
+L1, R1 and the touchpad click. Designs can consume finger movement separately.
+See the [DualSense guide](DUALSENSE.md) for profiles, motion, guest input and feedback.
 
 ## Controller glyphs and hints
 

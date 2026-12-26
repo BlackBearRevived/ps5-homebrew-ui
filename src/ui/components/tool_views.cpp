@@ -28,11 +28,28 @@ Event report(const ComponentStyle &s, Feedback &f, Event e)
 Event GamepadTester::handle(const InputFrame &i, Feedback &f)
 {
     pad_ = i;
-    if (i.focus_lost)
+    if (i.focus_lost || i.intercepted)
+    {
+        hold_.reset();
         rumble_ = 0;
-    if (i.is_pressed(Action::confirm) && !i.focus_lost)
+        return Event::none;
+    }
+    hold_.style.action = Action::jump_next;
+    if (i.is_pressed(Action::r3))
+        f.next_profile = true;
+    if (i.is_pressed(Action::north))
+        f.haptic(Haptic::error, style.sounds.rumble);
+    if (i.is_pressed(Action::l3))
+        pointer_ = {};
+    if (hold_.handle(i, f) == Event::activated)
+    {
+        f.haptic(Haptic::success, style.sounds.rumble);
+        return Event::activated;
+    }
+    if (i.is_pressed(Action::confirm))
     {
         rumble_ = .22f;
+        f.haptic(Haptic::success, style.sounds.rumble);
         f.rumble(style.sounds.rumble * .45f, rumble_);
         return report(style, f, Event::activated);
     }
@@ -40,6 +57,13 @@ Event GamepadTester::handle(const InputFrame &i, Feedback &f)
 }
 void GamepadTester::update(float dt)
 {
+    pointer_.update(pad_, dt, pad_.trigger_l > .15f);
+    static_cast<ComponentStyle &>(hold_.style) = style;
+    hold_.label = "Hold R2";
+    hold_.style.glyph = Button::r2;
+    hold_.style.on_page = false;
+    hold_.set_bounds({bounds_.cx() - 148, bounds_.y + bounds_.h * .55f, 296, 68});
+    hold_.update(dt);
     rumble_ = std::max(0.f, rumble_ - dt);
 }
 void GamepadTester::draw(Canvas &c) const
@@ -51,6 +75,18 @@ void GamepadTester::draw(Canvas &c) const
     c.list.push_clip(b);
     p.label(pad_.connected ? "Controller connected" : "No controller", b.x + 36, b.y + 52, 28,
             t.text);
+    const auto &profiles = controller_profiles();
+    const std::string profile =
+        std::string("R3   /   ") + profiles[pad_.profile % profiles.size()].name;
+    p.body(profile, b.x + b.w - 36, b.y + 52, 24, t.text, gfx::Align::right);
+    const Rect field{b.cx() - 148, b.y + b.h * .18f, 296, b.h * .33f};
+    p.body(pad_.motion ? "Touch / L2 gyro / stick" : "Touch / right stick", b.cx(), field.y - 18,
+           22, t.text, gfx::Align::center);
+    c.list.rounded_rect(field, t.radius, t.surface_high);
+    c.list.ring(field.cx(), field.cy(), 36, 3, t.outline);
+    c.list.circle(field.x + 14 + (field.w - 28) * pointer_.x,
+                  field.y + 14 + (field.h - 28) * pointer_.y, 12, t.accent);
+    hold_.draw(c);
     const float r = std::min(.16f * b.h, .1f * b.w);
     for (int i = 0; i < 2; ++i)
     {
@@ -114,6 +150,8 @@ void VirtualLog::append(Severity level, std::string s)
 }
 void VirtualLog::filter(Severity minimum, std::string query)
 {
+    momentum_.reset();
+    remainder_ = 0;
     minimum_ = minimum;
     query_ = upper(query);
     matches_.clear();
@@ -125,6 +163,16 @@ void VirtualLog::filter(Severity minimum, std::string query)
 }
 Event VirtualLog::handle(const InputFrame &i, Feedback &f)
 {
+    input_ = i;
+    if (typing() || i.focus_lost || i.is_pressed(Action::north) || i.is_pressed(Action::confirm) ||
+        i.is_pressed(Action::back) || (i.nav != Direction::none && !i.nav_from_stick))
+    {
+        momentum_.reset();
+        remainder_ = 0;
+        input_ = {};
+    }
+    if (i.focus_lost)
+        return Event::none;
     if (typing())
     {
         if (prompt_.handle(i, f) == Event::activated)
@@ -147,6 +195,8 @@ Event VirtualLog::handle(const InputFrame &i, Feedback &f)
         if (follow_ && count())
             at_ = count() - 1;
     }
+    else if (i.nav_from_stick)
+        return Event::none;
     else if (i.nav == Direction::left || i.nav == Direction::right)
         filter(static_cast<Severity>(
                    (static_cast<int>(minimum_) + (i.nav == Direction::right ? 1 : 2)) % 3),
@@ -168,6 +218,20 @@ Event VirtualLog::handle(const InputFrame &i, Feedback &f)
 }
 void VirtualLog::update(float dt)
 {
+    remainder_ += momentum_.update(input_, dt, style.reduced_motion);
+    input_ = {};
+    int steps = static_cast<int>(remainder_);
+    remainder_ -= steps;
+    if (steps && count())
+    {
+        auto next = static_cast<std::size_t>(std::clamp(static_cast<long long>(at_) + steps, 0LL,
+                                                        static_cast<long long>(count() - 1)));
+        if (next != at_)
+            follow_ = false;
+        else
+            momentum_.reset();
+        at_ = next;
+    }
     static_cast<ComponentStyle &>(prompt_.style) = style;
     prompt_.update(dt);
 }

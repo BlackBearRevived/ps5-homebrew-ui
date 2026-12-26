@@ -11,6 +11,7 @@
 
 #pragma once
 #include "ui/components/input_prompt.hpp"
+#include "ui/components/hold_button.hpp"
 #include "ui/components/list.hpp"
 #include "ui/components/text_view.hpp"
 #include <deque>
@@ -344,6 +345,8 @@ class GamepadTester
   private:
     gfx::Rect bounds_{};
     InputFrame pad_{};
+    PadPointer pointer_;
+    HoldButton hold_;
     float rumble_ = 0;
 };
 
@@ -398,6 +401,9 @@ class VirtualLog
     std::deque<Line> lines_;
     std::deque<std::size_t> matches_;
     std::size_t base_ = 0, at_ = 0, capacity_;
+    MomentumScroll momentum_;
+    InputFrame input_{};
+    float remainder_ = 0;
     Severity minimum_ = Severity::info;
     std::string query_;
     bool follow_ = true;

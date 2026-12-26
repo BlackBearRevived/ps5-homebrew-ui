@@ -71,7 +71,10 @@ and supplies the outcome.
 ## GamepadTester
 
 Inspect both sticks, trigger levels and logical button states in the input frame.
-Confirm requests a short pulse through feedback. The app must route feedback
+Confirm requests the success pattern. Triangle tests the error pattern. Hold
+R2 to try adaptive resistance. Use touch, the right stick or L2 and tilt
+to move the pointer. L3 centres it and R3 cycles the active profile.
+See the [DualSense guide](../DUALSENSE.md). The app must route feedback
 to its controller backend. Buttons intercepted by a shell or page for navigation
 are unavailable to the tester.
 

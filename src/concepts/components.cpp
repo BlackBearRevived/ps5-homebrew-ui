@@ -118,9 +118,11 @@ class Components final : public app::Concept
 
         const int count = static_cast<int>(pages_.size());
         if (!page().owns_triggers() &&
-            (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev)))
+            (input.is_pressed(Action::jump_next) || input.is_pressed(Action::jump_prev) ||
+             input.swipe == Direction::left || input.swipe == Direction::right))
         {
-            direction_ = input.is_pressed(Action::jump_next) ? 1 : -1;
+            direction_ =
+                input.is_pressed(Action::jump_next) || input.swipe == Direction::left ? 1 : -1;
             previous_page_ = page_;
             page_ = (page_ + direction_ + count) % count;
             page_switch_.start(reduced_ ? 0.16f : kPageSwitch);

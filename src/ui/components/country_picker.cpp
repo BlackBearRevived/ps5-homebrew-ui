@@ -191,6 +191,7 @@ void CountryPicker::layout()
 }
 void CountryPicker::enter()
 {
+    aiming_ = false;
     view_ = AtlasView::map;
     query_.clear();
     filter();
@@ -244,6 +245,35 @@ int CountryPicker::neighbour(const InputFrame &input) const
 }
 Event CountryPicker::handle(const InputFrame &input, Feedback &feedback)
 {
+    const int previous = focus_;
+    // Pin the camera while aiming so the map cannot slide under the cursor.
+    const bool aim = view_ == AtlasView::map && input.motion && input.is_held(Action::r3) &&
+                     !input.focus_lost && input.nav == Direction::none;
+    const float w = map_.w - 24, h = map_.h - 126;
+    const float unit = std::min((w - 32) / 360.f, (h - 16) / 180.f) * scale_.value;
+    if (aim && unit > 0)
+    {
+        if (!aiming_)
+        {
+            cursor_.x = .5f + wrap(focused().longitude - longitude_.value) * unit / w;
+            cursor_.y = .5f + (-focused().latitude - latitude_.value) * unit / h;
+        }
+        cursor_.update(input, frame_time_, true);
+        const float lon = longitude_.value + (cursor_.x - .5f) * w / unit;
+        const float south = latitude_.value + (cursor_.y - .5f) * h / unit;
+        float best = 1.e9f;
+        for (int j = 0; j < kCount; ++j)
+        {
+            const float dx = wrap(kCountries[j].x * .01f - lon),
+                        dy = kCountries[j].y * .01f - south;
+            if (dx * dx + dy * dy < best)
+            {
+                best = dx * dx + dy * dy;
+                focus_ = j;
+            }
+        }
+    }
+    aiming_ = aim;
     if (view_ == AtlasView::search)
     {
         const auto event = keys_.handle(input, feedback);
@@ -311,7 +341,14 @@ Event CountryPicker::handle(const InputFrame &input, Feedback &feedback)
         return Event::changed;
     }
     if (input.nav == Direction::none)
+    {
+        if (previous != focus_)
+        {
+            play_cue(feedback, style, style.sounds.move);
+            return Event::moved;
+        }
         return Event::none;
+    }
     const int next = neighbour(input);
     if (next < 0)
         return refuse(feedback, style, input, refused_);
@@ -325,6 +362,11 @@ void CountryPicker::camera(bool snap, float dt)
     scale_.target = kZoom[zoom_];
     longitude_.target = longitude_.value + wrap((zoom_ ? c.longitude : 0.f) - longitude_.value);
     latitude_.target = zoom_ ? -c.latitude : 0.f;
+    if (aiming_ && !snap)
+    {
+        longitude_.snap(longitude_.value);
+        latitude_.snap(latitude_.value);
+    }
     pin_x_.target = pin_x_.value + wrap(c.longitude - pin_x_.value);
     pin_y_.target = -c.latitude;
     for (auto *spring : {&scale_, &longitude_, &latitude_, &pin_x_, &pin_y_})
@@ -335,6 +377,7 @@ void CountryPicker::camera(bool snap, float dt)
 }
 void CountryPicker::update(float dt)
 {
+    frame_time_ = dt;
     if (guide_focus_ != focus_)
     {
         constexpr Direction directions[] = {Direction::left, Direction::right, Direction::up,
@@ -450,6 +493,8 @@ void CountryPicker::draw_map(Canvas &canvas) const
     const float by = std::clamp(y - h * .5f, plot.y, plot.y + std::max(0.f, plot.h - h));
     list.bordered_rect({bx, by, w, h}, 6, ocean, 1.5f, cream);
     paint.label(name, bx + 14, by + h * .5f + fs * .32f, fs, white);
+    if (aiming_)
+        list.ring(plot.x + plot.w * cursor_.x, plot.y + plot.h * cursor_.y, 13, 4, white);
     list.pop_clip();
     paint.label(zoom_ == 0   ? "WORLD"
                 : zoom_ == 1 ? "REGIONAL"

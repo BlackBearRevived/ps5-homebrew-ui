@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 #include <span>
 
 namespace hui
@@ -33,6 +34,12 @@ constexpr std::uint32_t kTouchpad = 0x00100000;
 constexpr std::uint32_t kIntercepted = 0x80000000;
 } // namespace pad_bits
 
+struct TouchContact
+{
+    float x = 0, y = 0; // normalised coordinates from top left
+    std::uint8_t id = 0;
+    bool down = false;
+};
 struct PadSample
 {
     std::uint32_t buttons = 0;
@@ -44,6 +51,9 @@ struct PadSample
     std::uint8_t r2 = 0;
     bool connected = false;
     std::uint64_t timestamp_us = 0;
+    TouchContact finger{};
+    float yaw = 0, pitch = 0; // radians per second
+    bool motion = false;
 };
 
 // Logical actions the UI and games consume.
@@ -82,6 +92,13 @@ enum class Direction : std::uint8_t
     right,
 };
 
+struct PlayerInput
+{
+    bool connected = false;
+    std::uint32_t pressed = 0;
+    Direction nav = Direction::none;
+    int user = -1;
+};
 struct InputFrame
 {
     std::uint32_t pressed = 0;  // went down during the frame (taps are kept)
@@ -104,6 +121,14 @@ struct InputFrame
     float trigger_r = 0.0f;
     bool connected = false;
     bool focus_lost = false; // disconnected or the system took the input
+    bool intercepted = false;
+    TouchContact finger{};
+    float scroll = 0; // vertical displacement in touchpad heights, positive scrolling down
+    Direction swipe = Direction::none;
+    float yaw = 0, pitch = 0;
+    bool motion = false;
+    std::array<PlayerInput, 4> players{};
+    unsigned profile = 0;
 
     bool is_pressed(Action action) const
     {
@@ -121,6 +146,16 @@ struct InputSettings
     std::uint32_t repeat_delay_us = 350000;
     std::uint32_t repeat_interval_us = 110000;
     float stick_deadzone = 0.16f; // radial, fraction of full deflection
+    float sensitivity = 1;
+    // Physical action (after swap_confirm) to logical action.
+    std::array<Action, static_cast<unsigned>(Action::count)> bindings = []
+    {
+        std::array<Action, static_cast<unsigned>(Action::count)> a{};
+        for (unsigned i = 0; i < a.size(); ++i)
+            a[i] = static_cast<Action>(i);
+        return a;
+    }();
+    bool operator==(const InputSettings &) const = default;
 };
 
 // Folds every pad sample read this frame into one InputFrame. Edges are
@@ -133,6 +168,14 @@ class InputTracker
 
     void set_settings(const InputSettings &settings)
     {
+        if (settings_ == settings)
+            return;
+        if (usable_)
+        {
+            blocked_ = map_buttons(last_, settings.swap_confirm);
+            held_ = 0;
+            nav_held_ = Direction::none;
+        }
         settings_ = settings;
     }
     const InputSettings &settings() const
@@ -154,6 +197,10 @@ class InputTracker
     std::uint32_t blocked_ = 0;
     bool wait_for_center_ = false;
     PadSample last_{};
+    TouchContact origin_{};
+    Direction gesture_ = Direction::none;
+    bool wait_for_lift_ = false;
+    std::uint64_t contact_start_ = 0;
     Direction nav_held_ = Direction::none;
     std::uint64_t nav_next_us_ = 0;
 };

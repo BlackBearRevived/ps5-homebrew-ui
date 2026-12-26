@@ -197,6 +197,11 @@ int main()
     ps5::Pad pad;
     pad.open();
     InputTracker tracker;
+    std::array<ps5::Pad, 3> guests;
+    std::array<InputTracker, 3> guest_inputs;
+    std::array<int, 3> guest_users{-1, -1, -1};
+    unsigned profile = 0;
+    PatternPlayer patterns;
     audio::Mixer mixer;
     // The music stream attaches to the mixer before the audio thread starts.
     audio::MusicPlayer music;
@@ -303,6 +308,31 @@ int main()
                                           static_cast<std::uint64_t>(now));
         if (tour)
             input = tour->step(dt);
+        else
+        {
+            input.profile = profile;
+            input.players[0] = {input.connected, input.pressed, input.nav, pad.user()};
+            if (frames % 60 == 0)
+                pad.discover(guests);
+            for (std::size_t j = 0; j < guests.size(); ++j)
+            {
+                auto &p = guests[j];
+                if (guest_users[j] != p.user())
+                {
+                    guest_users[j] = p.user();
+                    guest_inputs[j] = {};
+                }
+                if (!p.is_open())
+                    continue;
+                auto options = guest_inputs[j].settings();
+                options.swap_confirm = shell.settings().swap_confirm;
+                guest_inputs[j].set_settings(options);
+                const auto n = p.read(samples);
+                const auto guest = guest_inputs[j].update({samples, n}, now);
+                input.players[j + 1] = {guest.connected && !guest.intercepted, guest.pressed,
+                                        guest.nav, p.user()};
+            }
+        }
 
         const auto input_done = sys::monotonic_us();
         shell.update(input, dt);
@@ -325,9 +355,30 @@ int main()
             if (event.cue == audio::Cue::complete || event.cue == audio::Cue::welcome)
                 music.duck();
         }
-        if (shell.settings().haptics && feedback.rumble_strength > 0.0f)
-            pad.rumble(feedback.rumble_strength, feedback.rumble_seconds);
+        if (feedback.next_profile)
+        {
+            profile = (profile + 1) % controller_profiles().size();
+            auto options = controller_profiles()[profile].settings;
+            options.swap_confirm = shell.settings().swap_confirm;
+            tracker.set_settings(options);
+        }
         pad.tick(dt);
+        if (!shell.settings().haptics || !input.connected || input.intercepted ||
+            input.focus_lost || tour)
+        {
+            pad.silence();
+            patterns.stop();
+        }
+        else
+        {
+            pad.resistance(feedback.resistance);
+            patterns.play(feedback.pattern, feedback.pattern_gain);
+            const float pulse = patterns.tick(dt);
+            if (pulse > 0)
+                pad.rumble(pulse, dt);
+            else if (feedback.rumble_strength > 0)
+                pad.rumble(feedback.rumble_strength, feedback.rumble_seconds);
+        }
         if (shell.settings().light_bar)
         {
             const gfx::Color accent = shell.accent();
@@ -451,6 +502,8 @@ int main()
                 log_hitches(true);
                 sys::log("[HUI] closing: %s",
                          quit_requested ? "quit requested" : "tour evidence window over");
+                for (auto &guest : guests)
+                    guest.close();
                 pad.close();
                 sys::quit();
             }

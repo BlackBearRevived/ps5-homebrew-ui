@@ -6,67 +6,8 @@
 
 #include "platform/ps5/system.hpp"
 
-#include <cstddef>
-#include <cstdint>
-
-namespace
-{
-
-// scePadRead sample layout (120 bytes), as typed in ProsperoLight.
-struct RawPadSample
-{
-    std::uint32_t buttons;
-    std::uint8_t left_x;
-    std::uint8_t left_y;
-    std::uint8_t right_x;
-    std::uint8_t right_y;
-    std::uint8_t l2;
-    std::uint8_t r2;
-    std::uint8_t reserved0[66];
-    std::int32_t connected;
-    std::uint64_t timestamp_us;
-    std::uint8_t extension[16];
-    std::uint8_t connected_count;
-    std::uint8_t reserved1[15];
-};
-static_assert(sizeof(RawPadSample) == 120);
-static_assert(offsetof(RawPadSample, connected) == 0x4c);
-static_assert(offsetof(RawPadSample, timestamp_us) == 0x50);
-static_assert(offsetof(RawPadSample, connected_count) == 0x68);
-
-constexpr int kAlreadyInitialized = static_cast<int>(0x80960003);
-// The classic two-motor rumble (the other mode is the DualSense's haptics).
-constexpr int kVibrationModeCompatible = 2;
-
-struct PadVibration
-{
-    std::uint8_t large_motor;
-    std::uint8_t small_motor;
-};
-
-struct PadColor
-{
-    std::uint8_t r;
-    std::uint8_t g;
-    std::uint8_t b;
-    std::uint8_t reserved;
-};
-
-} // namespace
-
-extern "C"
-{
-    int sceUserServiceInitialize(const void *params);
-    int sceUserServiceTerminate(void);
-    int sceUserServiceGetInitialUser(int *user);
-    int scePadInit(void);
-    int scePadOpen(int user, int type, int index, const void *parameters);
-    int scePadRead(int handle, RawPadSample *samples, int count);
-    int scePadClose(int handle);
-    int scePadSetVibrationMode(int handle, int mode);
-    int scePadSetVibration(int handle, const PadVibration *vibration);
-    int scePadSetLightBar(int handle, const PadColor *color);
-}
+#include "platform/ps5/pad_abi.hpp"
+#include <algorithm>
 
 namespace hui::ps5
 {
@@ -97,6 +38,8 @@ bool Pad::open()
         if (handle_ >= 0)
         {
             const int mode = scePadSetVibrationMode(handle_, kVibrationModeCompatible);
+            motion_ = scePadSetMotionSensorState(handle_, true) >= 0;
+            adaptive_ = true;
             sys::log("[HUI] pad open user=0x%08x handle=%d attempts=%d vibration_mode=0x%x",
                      static_cast<unsigned>(user_), handle_, attempt + 1,
                      static_cast<unsigned>(mode));
@@ -109,6 +52,61 @@ bool Pad::open()
     return false;
 }
 
+void Pad::discover(std::array<Pad, 3> &guests)
+{
+    int users[4] = {-1, -1, -1, -1};
+    if (sceUserServiceGetLoginUserIdList(users) < 0)
+        return;
+    for (auto &guest : guests)
+        if (guest.is_open() && std::ranges::find(users, guest.user_) == std::end(users))
+            guest.close();
+    for (int user : users)
+    {
+        if (user < 0 || user == user_ ||
+            std::ranges::any_of(guests, [&](const Pad &p) { return p.user_ == user; }))
+            continue;
+        for (auto &p : guests)
+            if (!p.is_open())
+            {
+                int handle = scePadOpen(user, 0, 0, nullptr);
+                if (handle >= 0)
+                {
+                    p.handle_ = handle;
+                    p.user_ = user;
+                }
+                break;
+            }
+    }
+}
+void Pad::resistance(float amount)
+{
+    if (handle_ < 0 || !adaptive_)
+        return;
+    const int value = amount > 0 ? static_cast<int>(std::min(amount, 1.f) * 8) : 0;
+    if (value == force_)
+        return;
+    TriggerPacket packet;
+    if (value)
+    {
+        packet.side[1].mode = 1;
+        packet.side[1].data[0] = 5;
+        packet.side[1].data[1] = static_cast<std::uint8_t>(value);
+    }
+    if (scePadSetTriggerEffect(handle_, &packet) >= 0)
+        force_ = value;
+    else if (force_ == 0)
+        adaptive_ = false;
+}
+void Pad::silence()
+{
+    resistance(0);
+    if (handle_ >= 0 && rumble_left_ > 0)
+    {
+        const PadVibration off{};
+        scePadSetVibration(handle_, &off);
+        rumble_left_ = 0;
+    }
+}
 void Pad::set_light_bar(std::uint8_t r, std::uint8_t g, std::uint8_t b)
 {
     const std::uint32_t packed =
@@ -154,9 +152,17 @@ void Pad::close()
     {
         const PadVibration stop{0, 0};
         scePadSetVibration(handle_, &stop);
+        resistance(0);
+        if (motion_)
+            scePadSetMotionSensorState(handle_, false);
         scePadClose(handle_);
     }
     handle_ = -1;
+    user_ = -1;
+    motion_ = false;
+    force_ = 0;
+    rumble_left_ = 0;
+    light_bar_ = 0xffffffffu;
     if (owns_user_service_)
         sceUserServiceTerminate();
     owns_user_service_ = false;
@@ -174,8 +180,17 @@ std::size_t Pad::read(std::span<PadSample> out)
     RawPadSample raw[64];
     const int limit = static_cast<int>(out.size() < 64 ? out.size() : 64);
     const int count = scePadRead(handle_, raw, limit);
-    if (count <= 0)
+    if (count < 0 || count > limit)
+    {
+        out[0] = {};
+        return 1;
+    }
+    if (count == 0)
         return 0;
+    // Preserve the order of equal timestamps, including press/release pairs.
+    for (int j = 1; j < count; ++j)
+        for (int k = j; k > 0 && raw[k].timestamp_us < raw[k - 1].timestamp_us; --k)
+            std::swap(raw[k], raw[k - 1]);
     for (int index = 0; index < count; ++index)
     {
         const RawPadSample &r = raw[index];
@@ -189,6 +204,15 @@ std::size_t Pad::read(std::span<PadSample> out)
         s.r2 = r.r2;
         s.connected = r.connected != 0;
         s.timestamp_us = r.timestamp_us;
+        s.motion = motion_;
+        s.yaw = motion_ ? r.angular[1] : 0;
+        s.pitch = motion_ ? r.angular[0] : 0;
+        s.finger = {};
+        if (r.contacts == 1)
+        {
+            const auto &t = r.fingers[0];
+            s.finger = {std::min(t.x / 1919.f, 1.f), std::min(t.y / 1079.f, 1.f), t.id, true};
+        }
     }
     return static_cast<std::size_t>(count);
 }
