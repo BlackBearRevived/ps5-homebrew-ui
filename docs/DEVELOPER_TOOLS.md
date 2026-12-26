@@ -6,7 +6,7 @@ On Linux or WSL with WSLg, use the normal host build dependencies plus
 X11, GLX, Linux input headers and an OpenGL 4.5 driver. For example on Ubuntu:
 
 ```sh
-sudo apt install make clang ninja-build python3 git libx11-dev libgl-dev libglx-dev libgl1-mesa-dri linux-libc-dev
+sudo apt install make clang ninja-build ccache python3 git libx11-dev libgl-dev libglx-dev libgl1-mesa-dri linux-libc-dev
 make preview
 make preview DESIGN=library
 make preview THEME=cinema
@@ -82,6 +82,12 @@ the navigator report their state. For custom navigation, report `owner`,
 from unrelated drawing primitives.
 
 ## Screen and modal ownership
+
+In **Component Library → Layout**, press **Triangle** (Y on desktop) to
+open Navigator. Choose a game, then Launch options and Review launch.
+The inspector shows the active screen and both nested dialogs in turn.
+Press Back repeatedly to check that each previous selection returns.
+Confirm demo closes both dialogs without starting a game.
 
 Include `ui/navigator.hpp` and derive screens from `hui::ui::Screen`.
 Implement `name()` and `draw(Canvas &)`. Override `handle`, `update`,

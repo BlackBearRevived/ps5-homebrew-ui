@@ -4,6 +4,7 @@
 
 #include "concept_fixture.hpp"
 #include "app/shell.hpp"
+#include "concepts/components/page.hpp"
 #include "audio/mixer.hpp"
 #include "ui/components/focus_group.hpp"
 #include "ui/navigator.hpp"
@@ -77,6 +78,34 @@ TEST(NavigationStack, RetainsFocusAndDoesNotSendBackTwice)
 class DeveloperTools : public hui::testing::ConceptFixture
 {
 };
+TEST_F(DeveloperTools, ConsoleNavigatorRoutesThroughNestedModals)
+{
+    auto page = concepts::gallery::make_layout_page(context_);
+    page->restyle(*find_theme("cinema"), false);
+    page->enter();
+    Inspector trace;
+    Canvas canvas{frame_.scene, fonts_};
+    auto step = [&](InputFrame input, const char *owner, bool modal)
+    {
+        page->update(input, 0.016f, feedback_);
+        canvas.list.clear();
+        trace.begin("Layout");
+        canvas.list.trace = &trace;
+        page->draw(canvas);
+        EXPECT_EQ(trace.input_owner, owner);
+        EXPECT_EQ(trace.modal, modal);
+    };
+    step(press(Action::north), "Game library", false);
+    step(nav(Direction::down), "Game library", false);
+    step(press(Action::confirm), "Game details", false);
+    step(press(Action::confirm), "Launch options", true);
+    step(press(Action::confirm), "Confirm launch", true);
+    step(press(Action::back), "Launch options", true);
+    step(press(Action::back), "Game details", false);
+    step(press(Action::back), "Game library", false);
+    step(press(Action::back), "Layout", false);
+    EXPECT_FALSE(page->owns_triggers());
+}
 TEST_F(DeveloperTools, FocusRoutesIncludeOverridesAndSkipDisabledControls)
 {
     FocusGroup group;

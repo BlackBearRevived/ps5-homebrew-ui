@@ -30,6 +30,7 @@
 #include "ui/components/split_view.hpp"
 #include "ui/components/surface.hpp"
 #include "ui/components/transition.hpp"
+#include "ui/navigator.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -120,10 +121,108 @@ constexpr const char *kRatioNames[] = {"regular", "balanced", "collapsed"};
 constexpr int kRatioCount = static_cast<int>(std::size(kRatioNames));
 
 constexpr ui::Hint kHints[] = {
-    {ui::Button::dpad, "Move"},
-    {ui::Button::confirm, "Choose"},
-    {ui::Button::right_stick, "Scroll"},
-    {ui::Button::square, "Variant"},
+    {ui::Button::dpad, "Move"},          {ui::Button::confirm, "Choose"},
+    {ui::Button::right_stick, "Scroll"}, {ui::Button::square, "Variant"},
+    {ui::Button::triangle, "Navigator"},
+};
+constexpr ui::Hint kNavHints[] = {
+    {ui::Button::dpad, "Move"}, {ui::Button::confirm, "Choose"}, {ui::Button::back, "Back"}};
+
+class NavigationSample final : public ui::Screen
+{
+    int level_, selection_;
+    bool reduced_;
+    ui::FocusGroup group_;
+    static constexpr const char *titles[] = {"Summit", "Night Drive", "Deep Space"};
+    Rect row(int i) const
+    {
+        return {level_ >= 2 ? 440.f : 180.f, (level_ >= 2 ? 490.f : 476.f) + i * 106.f, 690, 82};
+    }
+
+  public:
+    NavigationSample(int level, int selection, bool reduced)
+        : level_(level), selection_(selection), reduced_(reduced)
+    {
+        group_.style.reduced_motion = reduced;
+        group_.style.theme = *ui::find_theme("cinema");
+        for (int i = 0; i < (level_ == 0 ? 3 : 2); ++i)
+            group_.add({i, row(i)});
+    }
+    std::string_view name() const override
+    {
+        constexpr const char *names[] = {"Game library", "Game details", "Launch options",
+                                         "Confirm launch"};
+        return names[level_];
+    }
+    int focus() const override
+    {
+        return group_.focus();
+    }
+    void restore(int id) override
+    {
+        group_.set_focus(id);
+    }
+    void update(float dt) override
+    {
+        group_.update(dt);
+    }
+    bool handle(ui::Navigator &nav, const InputFrame &input, ui::Feedback &feedback) override
+    {
+        if (input.is_pressed(Action::back))
+            return false;
+        if (group_.handle(input, feedback) != ui::Event::activated)
+            return true;
+        if (level_ == 0)
+            nav.push(NavigationSample(1, focus(), reduced_));
+        else if (focus() == 1)
+            nav.pop();
+        else if (level_ < 3)
+            nav.present(NavigationSample(level_ + 1, selection_, reduced_));
+        else
+        {
+            nav.pop();
+            nav.pop();
+        }
+        return true;
+    }
+    void draw(ui::Canvas &c) const override
+    {
+        auto &list = c.list;
+        const bool modal = level_ >= 2;
+        if (modal)
+            list.rounded_rect({96, 244, 1728, 698}, 32, Color::rgb(0, 0.72f));
+        const Rect panel = modal ? Rect{380, 320, 1120, 500} : Rect{96, 244, 1728, 698};
+        const auto mint = Color::rgb(0x7cf5cc), white = Color::rgb(0xf3f7ff);
+        list.rounded_rect(panel, 32, Color::rgb(modal ? 0x192b43 : 0x0b1629));
+        const float x = row(0).x;
+        ui::text(list, c.fonts.semibold,
+                 "NAVIGATOR    /    " + std::to_string(level_ + 1) + "    /    " +
+                     (modal ? "MODAL" : "SCREEN"),
+                 x, panel.y + 55, 22, mint);
+        ui::text(list, c.fonts.display,
+                 level_ == 0 ? std::string(name())
+                             : std::string(name()) + "   /   " + titles[selection_],
+                 x, panel.y + 120, 42, white);
+        constexpr const char *actions[] = {"", "Launch options", "Review launch", "Confirm demo"};
+        for (int i = 0; i < (level_ == 0 ? 3 : 2); ++i)
+        {
+            const auto r = row(i);
+            list.rounded_rect(r, 18, focus() == i ? mint : Color::rgb(0x30425c));
+            ui::text(list, c.fonts.semibold,
+                     level_ == 0 ? titles[i]
+                     : i         ? "Go back"
+                                 : actions[level_],
+                     r.x + 30, r.y + 53, 32, focus() == i ? Color::rgb(0x081327) : white);
+        }
+        group_.draw(c);
+        if (!modal)
+        {
+            ui::text(list, c.fonts.semibold, "Focus restoration", 1020, 526, 35, white);
+            ui::text(list, c.fonts.regular, "Back returns to your last selection.", 1020, 588, 29,
+                     mint);
+            ui::text(list, c.fonts.regular, "L3 + R3 toggles the inspector.", 1020, 648, 29, white);
+        }
+    }
 };
 constexpr ui::Hint kModalHints[] = {
     {ui::Button::dpad, "Move"},
@@ -236,6 +335,7 @@ class LayoutPage final : public Page
 
     void enter() override
     {
+        navigator_ = {};
         if (modal_open_)
             close_modal(true);
         modal_.hide();
@@ -245,6 +345,24 @@ class LayoutPage final : public Page
 
     void update(const InputFrame &input, float dt, ui::Feedback &feedback) override
     {
+        if (navigator_.size())
+        {
+            if (navigator_.size() == 1 && input.is_pressed(Action::back))
+            {
+                navigator_ = {};
+                feedback.play(audio::Cue::back);
+                return;
+            }
+            navigator_.handle(input, feedback);
+            navigator_.update(dt);
+            return;
+        }
+        if (!modal_open_ && input.is_pressed(Action::north))
+        {
+            navigator_.push(NavigationSample(0, 0, reduced_));
+            feedback.play(audio::Cue::open);
+            return;
+        }
         clock_ += dt;
         if (modal_open_)
             update_modal(input, feedback);
@@ -264,6 +382,8 @@ class LayoutPage final : public Page
 
     void draw(ui::Canvas &canvas) const override
     {
+        if (navigator_.size())
+            return navigator_.draw(canvas);
         gfx::DrawList &list = canvas.list;
         ui::Painter paint(list, canvas.fonts, theme_, canvas.glass);
         const Variant &knobs = kVariants[variant_];
@@ -299,6 +419,8 @@ class LayoutPage final : public Page
 
     void draw_modal(ui::Canvas &canvas) const override
     {
+        if (navigator_.size())
+            return;
         if (!modal_.visible())
             return;
         gfx::DrawList &list = canvas.list;
@@ -325,8 +447,14 @@ class LayoutPage final : public Page
             focus_.draw(canvas);
     }
 
+    bool owns_triggers() const override
+    {
+        return navigator_.size() != 0;
+    }
     std::span<const ui::Hint> hints() const override
     {
+        if (navigator_.size())
+            return kNavHints;
         if (modal_open_)
             return kModalHints;
         return kHints;
@@ -1066,6 +1194,7 @@ class LayoutPage final : public Page
     }
 
     app::Context &context_;
+    ui::Navigator navigator_;
     ui::Theme theme_ = ui::default_theme();
     bool reduced_ = false;
     ui::ComponentStyle style_; // the page's own cues and the cards
