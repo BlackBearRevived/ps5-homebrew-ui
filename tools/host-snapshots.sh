@@ -21,6 +21,13 @@ ninja_begin "$build/build.ninja"
 # snapshot_main.cpp includes third_party/stb, placed from deps.json.
 python3 "$root/tools/deps.py" fetch harfbuzz stb >/dev/null
 sources=("$root/host/snapshot_main.cpp" "$root/host/manifest.cpp" "$root/host/platform_host.cpp")
+target="$build/hui_snapshots"
+libs=(-lEGL -lGL -lm)
+if [[ ${1:-} == --preview ]]; then
+    sources=("$root/host/preview_main.cpp" "$root/host/platform_host.cpp")
+    target="$build/hui_preview"
+    libs=(-lX11 -lGL -lm -pthread)
+fi
 while IFS= read -r -d '' source; do
     sources+=("$source")
 done < <(find "$root/src" -type f \( -name '*.cpp' -o -name '*.c' \) \
@@ -42,13 +49,21 @@ for source in "${sources[@]}"; do
     objects+=("$object")
 done
 ninja_inputs=("${objects[@]}")
-ninja_edge LINK "$build/hui_snapshots" "$cxx" "${objects[@]}" -lEGL -lGL -lm -o "$build/hui_snapshots"
+ninja_edge LINK "$target" "$cxx" "${objects[@]}" "${libs[@]}" -o "$target"
 if ! ninja_run >"$build/build.log" 2>&1; then
     grep -E 'error|FAILED|warning' -A6 "$build/build.log" | head -80 >&2
     exit 1
 fi
 grep -E 'warning' -A4 "$build/build.log" | head -40 >&2 || true
 
+if [[ ${1:-} == --preview ]]; then
+    data="$root/build/preview-data"
+    if [[ -n ${HUI_PREVIEW_SMOKE:-} ]]; then
+        data="$root/build/preview-smoke"
+    fi
+    mkdir -p "$data"
+    exec "$target" "$root/assets" "$data" "${DESIGN:-components}" "${THEME:-}"
+fi
 output=${1:-"$root/build/snapshots"}
 mkdir -p "$output"
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \

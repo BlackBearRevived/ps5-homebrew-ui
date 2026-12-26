@@ -55,6 +55,7 @@ struct PlayParams
     float pitch = 1.0f; // playback-rate multiplier for clips, frequency multiplier for tones
     float pan = 0.0f;   // -1 left .. 1 right
     Bus bus = Bus::sfx;
+    std::uint64_t cue_bit = 0;
 };
 
 // The game thread posts commands; the audio thread renders. Posting never
@@ -90,6 +91,10 @@ class Mixer
     // ---- audio thread ----
     // Renders frames of interleaved stereo S16 at kSampleRate.
     void render(std::int16_t *out, int frames);
+    std::uint64_t active_cues() const
+    {
+        return cues_.load(std::memory_order_relaxed);
+    }
     int active_voices() const
     {
         return active_.load(std::memory_order_relaxed);
@@ -162,6 +167,7 @@ class Mixer
     float master_target_ = 1.0f;
     std::uint32_t voice_clock_ = 0;
     std::atomic<int> active_{0};
+    std::atomic<std::uint64_t> cues_{0};
     std::atomic<std::uint64_t> dropped_{0};
     std::array<StreamRing *, kStreams> streams_{};
     std::array<float, kStreams> stream_gain_{};

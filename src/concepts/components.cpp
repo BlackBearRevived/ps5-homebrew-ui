@@ -95,8 +95,17 @@ class Components final : public app::Concept
     void enter() override
     {
         age_ = 0.0f;
-        if (!context_.touring && (context_.requested_design == "components" ||
-                                  context_.packs.all().size() > ui::themes().size()))
+        if (context_.requested_design == "layout")
+        {
+            for (std::size_t i = 0; i < pages_.size(); ++i)
+                if (kPages[i] == gallery::make_layout_page)
+                    page_ = static_cast<int>(i);
+            marker_.snap(static_cast<float>(page_));
+            page_switch_.running = false;
+        }
+        if (!context_.touring &&
+            (context_.preview_theme || context_.requested_design == "components" ||
+             context_.packs.all().size() > ui::themes().size()))
         {
             const ui::Theme *selected = context_.packs.find(context_.settings.theme_id);
             theme_ = selected ? static_cast<int>(selected - context_.themes().data()) : 0;

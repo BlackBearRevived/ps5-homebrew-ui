@@ -166,6 +166,11 @@ lint:
 
 check: lint test app
 
+.PHONY: preview
+export DESIGN THEME
+preview:
+	@bash tools/host-snapshots.sh --preview
+
 host-snapshots:
 	@printf '%s\n' '==> [host-snapshots] Running the tour on the PC, pictures in build/snapshots'
 	@bash tools/host-snapshots.sh
@@ -184,6 +189,7 @@ distclean: clean
 	@rm -rf -- .deps
 
 help:
+	@echo 'make preview [DESIGN=library] [THEME=cinema]  Open the interactive desktop showcase'
 	@printf '%s\n' \
 	  'make                 Generate libc.prx and build the app folder' \
 	  'make pkg             Build the app folder, ZIP, verified PKG and checksums' \

@@ -137,6 +137,28 @@ void Shell::set_info_open(bool open)
     info_open_ = open;
 }
 
+bool Shell::preview(std::string_view design, std::string_view theme)
+{
+    const bool layout = design == "layout";
+    const auto index = design_index(layout ? "components" : design);
+    const auto *selected = theme.empty() ? nullptr : context_.packs.find(theme);
+    if (index >= concepts_.size() || (!theme.empty() && !selected))
+        return false;
+    context_.preview_theme = selected;
+    if (layout)
+        context_.requested_design = "layout";
+    if (selected)
+        settings_.theme_id = selected->id;
+    if (index == current_)
+        concepts_[index]->enter();
+    else
+        show(index, false);
+    if (layout)
+        context_.requested_design = {};
+    hide_banner();
+    return true;
+}
+
 void Shell::update(const InputFrame &input, float dt)
 {
     telemetry_.settings_write_us = 0;
@@ -156,6 +178,12 @@ void Shell::update(const InputFrame &input, float dt)
 
     const int count = static_cast<int>(concepts_.size());
     const bool drawer_had_focus = info_open_;
+    if ((input.is_held(Action::l3) && input.is_pressed(Action::r3)) ||
+        (input.is_held(Action::r3) && input.is_pressed(Action::l3)))
+    {
+        toggle_inspector();
+        return;
+    }
     if (input.is_pressed(Action::page_next) || input.is_pressed(Action::page_prev))
     {
         direction_ = input.is_pressed(Action::page_next) ? 1 : -1;
@@ -229,6 +257,11 @@ void Shell::update(const InputFrame &input, float dt)
 void Shell::record(Frame &frame, const Concept &design, float opacity, float dx, float scale)
 {
     frame.reset();
+    if (inspecting_ && &frame == &frames_[0])
+    {
+        inspector_.begin(design.info().name);
+        frame.scene.trace = frame.overlay.trace = &inspector_;
+    }
     frame.glass_texture = glass_texture_;
     if (opacity < 1.0f || dx != 0.0f || scale != 1.0f)
     {

@@ -34,6 +34,8 @@ using Feedback = ui::Feedback;
 struct Telemetry
 {
     static constexpr std::size_t kHistory = 240;
+    std::uint64_t active_cues = 0;
+    Haptic haptic = Haptic::none;
     std::array<float, kHistory> frame_ms{}; // ring buffer, newest at head - 1
     std::size_t head = 0;
     float fps = 0.0f;
@@ -75,6 +77,8 @@ struct Context
     bool touring = false;
     ui::ThemeLibrary packs{};
     std::string theme_import{};
+    bool offline = false;
+    const ui::Theme *preview_theme = nullptr;
     std::span<const ui::Theme> themes() const
     {
         return touring ? ui::themes() : packs.all();

@@ -77,7 +77,9 @@ class Transfers final : public app::Concept
 
     void update(const InputFrame &input, float dt, app::Feedback &feedback) override
     {
-        center_.style.theme = ui::with_legibility(*ui::find_theme("broadcast"), context_.settings);
+        center_.style.theme = ui::with_legibility(
+            context_.preview_theme ? *context_.preview_theme : *ui::find_theme("broadcast"),
+            context_.settings);
         center_.style.reduced_motion = context_.settings.reduced_motion;
         if (!center_.style.reduced_motion)
             backdrop_time_ += dt;
@@ -86,6 +88,12 @@ class Transfers final : public app::Concept
         {
             if (job.state != ui::TransferState::active)
                 continue;
+            if (context_.offline)
+            {
+                job.state = ui::TransferState::failed;
+                job.detail = "Connection lost. Reconnect and retry.";
+                continue;
+            }
             job.progress = std::min(job.progress + dt * 0.09f, 1.0f);
             if (job.progress == 1.0f)
             {

@@ -241,8 +241,14 @@ void Mixer::render(std::int16_t *out, int frames)
     render_chunk(out, frames);
 
     int active = 0;
+    std::uint64_t cues = 0;
     for (const Voice &voice : voices_)
+    {
         active += voice.active ? 1 : 0;
+        if (voice.active)
+            cues |= voice.params.cue_bit;
+    }
+    cues_.store(cues, std::memory_order_relaxed);
     active_.store(active, std::memory_order_relaxed);
 }
 

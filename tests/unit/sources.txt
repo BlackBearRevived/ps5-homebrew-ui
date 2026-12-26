@@ -34,6 +34,7 @@ src/third_party/stb/image.c
 src/third_party/utf8proc/utf8proc.c
 src/ui/components/*.cpp
 src/ui/confetti.cpp
+src/ui/inspector.cpp
 src/ui/glyphs.cpp
 src/ui/pixel_font.cpp
 src/ui/theme.cpp

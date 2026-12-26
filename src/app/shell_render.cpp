@@ -64,6 +64,22 @@ void Shell::compose(gfx::Renderer &renderer)
 
     chrome_.clear();
     draw_chrome();
+    if (inspecting_)
+    {
+        inspector_.geometry(now.scene);
+        inspector_.geometry(now.overlay);
+        if (info_open_)
+            inspector_.owner("Design info", true);
+        std::size_t bytes = context_.artwork ? context_.artwork->bytes() : 0;
+        bytes +=
+            context_.catalog.size() * demo::Catalog::kCoverSize * demo::Catalog::kCoverSize * 4;
+        for (auto face : {fonts_.regular, fonts_.semibold, fonts_.display, fonts_.mono, fonts_.hand,
+                          fonts_.pixel, fonts_.serif})
+            if (face.font)
+                bytes += face.font->atlas().size();
+        inspector_.draw(chrome_, fonts_, telemetry_.sample(0), telemetry_.draw_calls, bytes,
+                        telemetry_.active_cues, telemetry_.haptic, feedback_);
+    }
     if (info_show_.value > 0.01f)
         renderer.glass(); // the info panel frosts whatever the design drew
     if (fonts_.regular.font)
