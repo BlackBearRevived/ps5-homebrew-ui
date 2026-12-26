@@ -61,6 +61,14 @@ ArtworkCache::ArtworkCache(Upload upload, Release release, ArtworkLimits limits,
     limits_.max_dimension = std::clamp(limits_.max_dimension, 1, 2048);
 }
 
+ArtworkCache::ArtworkCache(UploadRows upload, Release release, std::size_t strip_bytes,
+                           ArtworkLimits limits, Decode decode)
+    : ArtworkCache(Upload{}, std::move(release), limits, std::move(decode))
+{
+    upload_rows_ = std::move(upload);
+    strip_bytes_ = strip_bytes;
+}
+
 ArtworkCache::~ArtworkCache()
 {
     if (started_)
@@ -72,6 +80,7 @@ ArtworkCache::~ArtworkCache()
         wake_.notify_one();
         pthread_join(thread_, nullptr);
     }
+    cancel_upload();
     for (const auto &[id, entry] : entries_)
         release_entry(entry);
 }
@@ -143,8 +152,15 @@ void ArtworkCache::select(std::span<const ArtworkRequest> requests)
         entry.wanted = true;
         entry.priority = priority++;
         entry.touched = ++clock_;
-        if (entry.artwork.status == ArtworkStatus::pending)
+        if (entry.artwork.status == ArtworkStatus::pending &&
+            (!staging_ || staging_->result.ticket != entry.ticket))
             wanted.push_back({request, entry.ticket});
+    }
+    if (staging_)
+    {
+        const auto &entry = entries_.at(staging_->result.id);
+        if (!entry.wanted || entry.ticket != staging_->result.ticket)
+            cancel_upload();
     }
     // Completed textures can stay resident until their bytes are needed.
     std::erase_if(
@@ -191,8 +207,49 @@ bool ArtworkCache::make_room(std::size_t needed, ArtworkId except)
     return true;
 }
 
+void ArtworkCache::cancel_upload()
+{
+    if (!staging_)
+        return;
+    if (staging_->texture)
+        release_(staging_->texture);
+    bytes_ -= staging_->result.pixels.rgba.size();
+    staging_.reset();
+}
+
+void ArtworkCache::upload_strip()
+{
+    auto &stage = *staging_;
+    auto &entry = entries_.at(stage.result.id);
+    const auto &pixels = stage.result.pixels;
+    const auto budget = std::max<std::size_t>(1, strip_bytes_ / (4 * pixels.width));
+    const int rows = static_cast<int>(std::min<std::size_t>(budget, pixels.height - stage.row));
+    const auto texture = upload_rows_(pixels, stage.texture, stage.row, rows);
+    if (!texture)
+    {
+        entry.artwork.status = ArtworkStatus::unavailable;
+        cancel_upload();
+        return;
+    }
+    stage.texture = texture;
+    stage.row += rows;
+    if (stage.row == pixels.height)
+    {
+        entry.bytes = pixels.rgba.size();
+        entry.artwork = {ArtworkStatus::ready, texture,
+                         static_cast<float>(pixels.width) / static_cast<float>(pixels.height),
+                         pixels.brightness, pixels.palette};
+        staging_.reset();
+    }
+}
+
 void ArtworkCache::pump(std::size_t uploads)
 {
+    if (staging_ && uploads)
+    {
+        upload_strip();
+        return;
+    }
     while (uploads-- != 0)
     {
         std::optional<Completion> result;
@@ -221,6 +278,15 @@ void ArtworkCache::pump(std::size_t uploads)
         {
             entry.artwork.status = ArtworkStatus::missing;
             continue;
+        }
+        if (upload_rows_)
+        {
+            entry.artwork.status = ArtworkStatus::pending;
+            bytes_ += size;
+            peak_bytes_ = std::max(peak_bytes_, bytes_);
+            staging_.emplace(Staging{std::move(*result)});
+            upload_strip();
+            return;
         }
         if (const auto texture = upload_(pixels); texture != 0)
         {

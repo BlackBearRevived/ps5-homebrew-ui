@@ -76,7 +76,9 @@ void AudioOut::run()
     alignas(64) std::int16_t grain[kGrainFrames * 2];
     while (!stop_.load(std::memory_order_relaxed))
     {
+        const auto started = sys::monotonic_us();
         mixer_->render(grain, kGrainFrames);
+        mix_us_.fetch_add(sys::monotonic_us() - started, std::memory_order_relaxed);
         if (sceAudioOutOutput(handle_, grain) < 0)
         {
             errors_.fetch_add(1, std::memory_order_relaxed);

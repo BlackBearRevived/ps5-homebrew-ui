@@ -22,8 +22,11 @@ Before committing a change:
 ## Checking visual changes
 
 Run `bash tools/visual-matrix.sh` with Mesa and Python 3 with Pillow and
-WebP support. The host tour renders 30 frames at 1280 × 720, covering five
-themes, three interaction states and two motion settings. The comparison
+WebP support. Install `fonts-dejavu-core` and `fonts-ipafont-gothic` on Ubuntu
+for the multilingual card. The host tour renders 30 frames at 1280 × 720
+covering five themes, three interaction states and two motion settings.
+Four more references cover accessibility, disconnects, multilingual text
+and the end of a navigation run. The comparison
 uses the lossless RGB references under `tests/visual/`. A changed pixel
 requires an absolute difference above 24 in at least one channel. A frame
 fails when more than 0.1% of its pixels change or a 32 × 30 tile changes
@@ -33,7 +36,7 @@ On failure, compare the actual PNGs in `build/visual-matrix/` with the
 expected frames and magenta highlights in its `diff/` directory. The CI
 artifact includes these images even when comparison fails. For intentional
 changes, inspect the captures, then run
-`python3 tools/visual_regression.py build/visual-matrix --update`.
+`python3 tools/visual_regression.py build/visual-matrix --quality --update`.
 Review the reference changes and rerun the matrix before committing.
 The initial references came from the unmodified tour at `fec8e77`.
 

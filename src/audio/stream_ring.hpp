@@ -12,7 +12,7 @@
 namespace hui::audio
 {
 
-// The game thread writes decoded music; the audio thread reads it. Neither
+// The music worker writes decoded music; the audio thread reads it. Neither
 // side blocks: a short read means the producer fell behind (silence fills in).
 class StreamRing
 {

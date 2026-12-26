@@ -93,8 +93,9 @@ rasteriser and no system UI in the picture.
 
 The mixer runs on its own thread (48 kHz, stereo, 32 voices, three buses, a
 soft limiter). The game thread posts commands through a lock-free queue;
-posting never blocks or allocates. Music is decoded on the main thread into a
-ring buffer about 0.7 seconds ahead. See [SOUND.md](SOUND.md).
+posting never blocks or allocates. A separate music worker primes a stereo
+ring buffer before output starts and decodes about 0.7 seconds ahead.
+A loader opens the next song during playback. See [SOUND.md](SOUND.md).
 
 ## Input
 

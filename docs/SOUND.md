@@ -109,12 +109,23 @@ reused unchanged apart from their file names. See
 
 ## Music
 
-`audio/music.hpp` streams OGG Vorbis from `assets/audio/music/` (48 kHz),
-decoded on the main thread about 0.7 seconds ahead of the audio thread. It
-plays the folder as a playlist: the order is shuffled afresh every time the
+`audio/music.hpp` streams OGG Vorbis from `assets/audio/music/` (48 kHz).
+A worker decodes the current song about 0.7 seconds ahead of the mixer.
+After priming, a second worker reads and opens one successor in memory.
+If loading runs past the end of the pause, the decoder extends the silence
+until the next song is ready.
+The current and prefetched tracks each have a 32 MiB compressed file limit.
+The order is shuffled afresh every time the
 app starts, each song plays once with a short pause before the next, and after
 the last one the same order starts again. It ducks by 6 dB under big cues, and
 the music bus has its own volume in the settings.
+
+Call `MusicPlayer::init` once before starting audio output. It waits for
+32,768 buffered stereo frames or for all candidates to fail. An empty or
+unplayable folder leaves the music stream detached so UI sounds can still play.
+Keep calling `pump(dt)` on the game thread for ducking and worker statistics.
+Stop audio output before stopping or destroying the player. The worker joins
+on shutdown and may need to finish an in-flight read.
 
 Adding a song is dropping a file into the folder. Keep to 48 kHz stereo, about
 -18 LUFS integrated with true peaks at or below -1 dBTP (so the interface

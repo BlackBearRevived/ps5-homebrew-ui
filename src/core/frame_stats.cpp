@@ -24,25 +24,50 @@ int FrameSample::format(char *buffer, std::size_t size) const
                          "hitch frame=%" PRIu64 " design=%s us=%" PRId64 " maintenance=%" PRId64
                          " input=%" PRId64 " ui=%" PRId64 " feedback=%" PRId64 " render=%" PRId64
                          " capture=%" PRId64 " swap=%" PRId64 " upload=%" PRId64 " file=%" PRId64
-                         " underruns=%" PRIu64,
+                         " underruns=%" PRIu64 " audio=%" PRId64 " compose=%" PRId64
+                         " draws=%zu texture_bytes=%zu trigger=%d log_submit=%" PRId64
+                         " log_write=%" PRId64 " music_read=%" PRId64 " music_open=%" PRId64
+                         " music_decode=%" PRId64,
                          number, design, total_us, maintenance_us, input_us, ui_us, feedback_us,
-                         render_us, capture_us, swap_us, upload_us, file_us, underruns);
+                         render_us, capture_us, swap_us, upload_us, file_us, underruns, audio_us,
+                         compose_us, draws, texture_bytes, trigger, log_submit_us, log_write_us,
+                         music_read_us, music_open_us, music_decode_us);
 }
 
 void HitchTrace::add(const FrameSample &frame)
 {
-    if (frame.total_us >= kThresholdUs && frame.total_us > peak_)
+    // A trigger can also be a trailing frame in an earlier window.
+    for (std::size_t i = 0; i < count_; ++i)
     {
-        peak_ = frame.total_us;
-        std::copy_n(previous_.begin(), history_, trace_.begin());
-        count_ = history_;
-        trace_[count_++] = frame;
-        remaining_ = kContext;
+        auto &window = windows_[(head_ + i) % kCapacity];
+        if (window.remaining)
+        {
+            window.samples[window.count++] = frame;
+            --window.remaining;
+        }
     }
-    else if (remaining_ != 0)
+    // Keep raw timings in the histogram and context. Only the synchronous
+    // reporting cost can feed back into the decision to emit another window.
+    const auto cost = frame.total_us - std::clamp(frame.log_submit_us, std::int64_t{0},
+                                                  std::max(frame.maintenance_us, std::int64_t{0}));
+    if (cost >= threshold_ &&
+        (policy_ == Policy::each || count_ == 0 || cost > windows_[head_].peak))
     {
-        trace_[count_++] = frame;
-        --remaining_;
+        if (policy_ == Policy::worst)
+            count_ = 0;
+        if (count_ == kCapacity)
+        {
+            head_ = (head_ + 1) % kCapacity;
+            --count_;
+            ++dropped_;
+        }
+        auto &window = windows_[(head_ + count_++) % kCapacity];
+        window.peak = cost;
+        std::copy_n(previous_.begin(), history_, window.samples.begin());
+        window.count = history_;
+        window.samples[window.count++] = frame;
+        window.samples[window.count - 1].trigger = true;
+        window.remaining = kContext;
     }
     if (history_ == kContext)
     {
@@ -54,13 +79,12 @@ void HitchTrace::add(const FrameSample &frame)
 
 std::span<const FrameSample> HitchTrace::take(bool flush)
 {
-    if (remaining_ && !flush)
+    const auto &window = windows_[head_];
+    if (!count_ || (window.remaining && !flush))
         return {};
-    const auto count = count_;
-    count_ = 0;
-    remaining_ = 0;
-    peak_ = 0;
-    return {trace_.data(), count};
+    --count_;
+    head_ = (head_ + 1) % kCapacity;
+    return {window.samples.data(), window.count};
 }
 
 std::size_t FrameStats::bucket_for(double milliseconds)

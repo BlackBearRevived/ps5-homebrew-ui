@@ -7,14 +7,36 @@ says what keeps a UI fast on PS5 through ps5-opengl, and what was measured.
 
 ## Diagnosing a slow frame
 
-From library 1.1, the showcase records a fixed-size `HitchTrace` in memory
-after the first swap. Search the console log for `[HUI] hitch frame=`.
-At each 600-frame report, the trace prints the slowest frame at or above
-33,333 µs with up to two frames before and after it. A peak at the end of
-the interval carries over until the next report. Normal shutdown flushes
-partial traces. No frame over the threshold means no trace lines.
+After the first swap, the showcase uses `HitchTrace::Policy::each` to
+record every frame at or above 33,333 µs with up to two frames before and
+after it. Search the console log for `[HUI] hitch window` and find the
+sample marked `trigger=1`. Consecutive slow frames get overlapping windows.
+The fixed queue holds eight windows. The showcase submits at most one
+complete window every 60 frames and counts older windows lost to overflow.
+A separate worker writes whole reports to the application and debug logs.
+Its queue holds 12 pending reports. If full, it drops incoming reports and
+counts them in `dropped_reports`. Normal shutdown drains partial windows
+and joins the worker.
+The default library policy still retains the worst hitch per report.
 
-The largest `us` value identifies the peak. All timings are CPU wall time
+Each 600-frame summary includes diagnostic timing totals in microseconds.
+`log_submit` measures report preparation and submission on the render thread.
+`log_write` measures completed background writes and can overlap many frames.
+Hitch lines carry the corresponding per-frame values. Only the synchronous
+submission portion of maintenance is subtracted for triggering. The histogram,
+maximum, FPS and logged frame times retain the full interval between swaps.
+This avoids generating another report just because the profiler was busy.
+
+The showcase streams large RGBA artwork in whole rows, up to 512 KiB per
+cache pump. A 1920 × 1080 image takes 16 pumps, including allocation on the
+first one. Partial textures count against the cache budget and are hidden
+until complete. The `artwork` summary gives the strip count, slowest strip
+in microseconds and upload failures for each interval. For a hardware check,
+watch the opening image load, switch designs and compare `max_strip_us`
+with the previous single upload of 32,646 µs. Look for repeating triggers
+one frame after a report and check the raw histogram even if no hitch fires.
+
+All timings are CPU wall time
 in microseconds, including any waits. To account for the full interval
 between swaps, add these fields.
 
@@ -23,16 +45,34 @@ between swaps, add these fields.
 | `maintenance` | Previous frame's reporting, logging and request polling |
 | `input` | Controller samples and tour input |
 | `ui` | Shell update, settings and artwork processing |
-| `feedback` | Sound cues, controller feedback and music pumping |
+| `feedback` | Sound cues, controller feedback, music gain updates and counter collection |
 | `render` | Composition, draw submission and presentation |
 | `capture` | Optional tour screenshot, readback and save |
 | `swap` | Display swap, including waiting for presentation |
 
-Two additional timings overlap the fields above. `upload` measures artwork
-texture creation. `file` covers settings writes, music reads, tour report
-writes and request polling. Background decoding and GPU execution are outside
-these measurements. `underruns` is the cumulative audio stream counter.
+Additional counters overlap these stages. `compose` measures scene composition
+within render. `upload` covers artwork texture creation and dynamic font atlas
+updates. `file` totals completed save-layer reads and atomic writes across
+threads. `audio` totals completed mixer calls on the audio thread, excluding
+output waits. Worker time is charged when the operation finishes and can
+exceed the frame interval. GPU execution is not measured. `draws` counts draw
+calls and `texture_bytes` is resident artwork memory.
+`underruns` is the cumulative audio stream counter.
 Compare neighbouring frames to see if the count increased during a stall.
+
+Check `primed_frames` at startup and the `music` line every 600 frames.
+`read_us`, `open_us` and `decode_us` measure completed worker file reads,
+Vorbis initialization and decoding in microseconds. The first interval
+includes priming. `starts` counts tracks promoted to the decoder, `prefetched`
+counts successors prepared in advance and `skipped` counts rejected files.
+The player can be about 0.7 seconds ahead of what you hear.
+
+Hitch windows sample the same worker counters as `music_read`, `music_open`
+and `music_decode` since the last game-thread pump. A long background read
+can also appear in `file` without extending the frame. To validate a transition,
+check that the track name changes, underruns stay flat and `feedback` no longer
+includes a track-sized read. The earlier Toolbox hitch spent 92.45 ms in
+feedback, coinciding with a 91.60 ms read.
 
 ## Where the time goes
 

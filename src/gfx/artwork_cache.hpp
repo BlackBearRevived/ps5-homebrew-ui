@@ -78,10 +78,16 @@ class ArtworkCache
     };
 
     using Upload = std::function<std::uint32_t(const Pixels &)>;
+    // On the first strip the handle is zero. Return a new handle, then the
+    // same handle on subsequent strips. Zero signals failure.
+    using UploadRows =
+        std::function<std::uint32_t(const Pixels &, std::uint32_t, int first, int rows)>;
     using Release = std::function<void(std::uint32_t)>;
     using Decode = std::function<Pixels(const std::string &, int)>;
 
     ArtworkCache(Upload upload, Release release, ArtworkLimits limits = {}, Decode decode = {});
+    ArtworkCache(UploadRows upload, Release release, std::size_t strip_bytes, ArtworkLimits limits,
+                 Decode decode = {});
     ~ArtworkCache();
     ArtworkCache(const ArtworkCache &) = delete;
     ArtworkCache &operator=(const ArtworkCache &) = delete;
@@ -126,6 +132,14 @@ class ArtworkCache
         std::uint64_t ticket;
         Pixels pixels;
     };
+    struct Staging
+    {
+        Completion result;
+        std::uint32_t texture = 0;
+        int row = 0;
+    };
+    void cancel_upload();
+    void upload_strip();
 
     static void *worker_entry(void *self);
     void worker();
@@ -133,6 +147,9 @@ class ArtworkCache
     bool make_room(std::size_t bytes, ArtworkId except);
 
     Upload upload_;
+    UploadRows upload_rows_;
+    std::size_t strip_bytes_ = 0;
+    std::optional<Staging> staging_;
     Release release_;
     Decode decode_;
     ArtworkLimits limits_;

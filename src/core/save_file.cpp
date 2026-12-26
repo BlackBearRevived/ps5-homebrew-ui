@@ -5,6 +5,7 @@
 #include "core/save_file.hpp"
 
 #include <cerrno>
+#include <atomic>
 #include <dirent.h>
 #include <cstring>
 #include <fcntl.h>
@@ -13,6 +14,29 @@
 
 namespace hui::save
 {
+namespace
+{
+std::atomic<Clock> io_clock{};
+std::atomic<std::int64_t> elapsed_us{};
+struct FileTimer
+{
+    Clock clock = io_clock.load(std::memory_order_relaxed);
+    std::int64_t start = clock ? clock() : 0;
+    ~FileTimer()
+    {
+        if (clock)
+            elapsed_us.fetch_add(clock() - start, std::memory_order_relaxed);
+    }
+};
+} // namespace
+void profile_io(Clock clock)
+{
+    io_clock.store(clock, std::memory_order_relaxed);
+}
+std::int64_t take_io_us()
+{
+    return elapsed_us.exchange(0, std::memory_order_relaxed);
+}
 
 namespace
 {
@@ -110,6 +134,7 @@ Decoded decode(Kind kind, std::string_view data)
 
 std::string write_atomic(const std::string &path, std::string_view data)
 {
+    FileTimer timer;
     const std::string temporary = path + ".tmp";
     const int fd = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0)
@@ -157,6 +182,7 @@ std::string write_atomic(const std::string &path, std::string_view data)
 
 bool read_file(const std::string &path, std::string *data, std::size_t max_bytes)
 {
+    FileTimer timer;
     const int fd = ::open(path.c_str(), O_RDONLY);
     if (fd < 0)
         return false;

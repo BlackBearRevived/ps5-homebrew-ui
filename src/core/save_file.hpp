@@ -11,6 +11,10 @@
 
 namespace hui::save
 {
+// Optional, process-wide profiling of completed reads and atomic writes.
+using Clock = std::int64_t (*)();
+void profile_io(Clock clock);
+std::int64_t take_io_us();
 
 // Kinds of payload stored in the container.
 enum class Kind : std::uint16_t

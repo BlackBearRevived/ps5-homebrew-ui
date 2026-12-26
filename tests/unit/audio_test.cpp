@@ -176,6 +176,16 @@ TEST(Cues, NamesAreUniqueAndRoundTrip)
     EXPECT_STREQ(sound_set_name(SoundSet::glass), "glass");
 }
 
+TEST(SoundBank, MissingDirectoryStillPlaysFeedback)
+{
+    SoundBank bank;
+    EXPECT_EQ(bank.load("nonexistent-cue-directory").files, 0);
+    Mixer mixer;
+    bank.play(mixer, SoundSet::glass, CueEvent{Cue::focus});
+    render(mixer, 4);
+    EXPECT_EQ(mixer.active_voices(), 1);
+}
+
 TEST(SoundBank, PrefersItsSetThenAnotherSetThenPlaceholder)
 {
     SoundBank bank;
